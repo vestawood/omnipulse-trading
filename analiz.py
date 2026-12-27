@@ -1570,7 +1570,11 @@ def portfoy_yukle(yol):
         with open(yol, encoding="utf-8") as f:
             v = json.load(f)
     except FileNotFoundError:
-        return {"islemler": [], "hedefler": {}}
+        try:
+            import streamlit as st
+            v = json.loads(st.secrets["PORTFOY_JSON"])
+        except Exception:
+            return {"islemler": [], "hedefler": {}}
     if not isinstance(v, dict) or not isinstance(v.get("islemler", []), list):
         raise ValueError("beklenmeyen dosya yapısı")
     v.setdefault("islemler", [])
