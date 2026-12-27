@@ -1279,10 +1279,22 @@ with tab_portfoy:
         except Exception:
             pf = None
 
-    if pf is None:
-        st.error(f"portfoy.json okunamadı ({_pf_hata}). Veri kaybetmemek için portföy kapalı tutuldu: dosyayı elle düzeltin "
-                 f"veya aynı klasördeki portfoy.json.bak yedeğini portfoy.json adıyla geri koyun.")
-
+    if not isinstance(pf, dict):
+        import json
+        _u = st.session_state.get('auth_user') or {}
+        _uid = _u.get('id', '')
+        pf = auth_db.load_user_portfolio(_uid) if (_uid and _uid != 'local') else None
+        if not isinstance(pf, dict) or not (pf.get('islemler') or pf.get('pozisyonlar')):
+            _raw = st.secrets.get('PORTFOY_JSON', '')
+            if _raw:
+                try:
+                    pf = json.loads(_raw)
+                    if _uid and _uid != 'local' and isinstance(pf, dict):
+                        auth_db.save_user_portfolio(_uid, pf)
+                except Exception:
+                    pf = None
+        if not isinstance(pf, dict):
+            pf = {'islemler': [], 'pozisyonlar': [], 'hedefler': {}}
     if pf is not None:
         islemler, hedefler = pf["islemler"], pf["hedefler"]
 
