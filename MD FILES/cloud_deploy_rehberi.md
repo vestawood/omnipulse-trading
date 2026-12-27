@@ -78,8 +78,9 @@ APP_PASSWORD = "sizin-guclu-sifreniz"
 | `telegram.token` | Telegram BotFather'dan aldığınız bot token'ı |
 | `telegram.chat_id` | Kendi sohbet kimliğiniz (botunuza /start yazdıktan sonra öğrenilir) |
 | `APP_PASSWORD` | Uygulama giriş şifreniz (en az 8 karakter önerilir) |
+| `PORTFOY_JSON` | Portföy verileri JSON formatında (örnek: `{"islemler": [], "hedefler": {}}`). Cloud'da portfoy.json dosyası olmadığında bu kullanılır. |
 
-> **Not:** `telegram_ayar.json` dosyası Streamlit Cloud'da **olmayacaktır**. `uyari.py`'daki `telegram_hazirla()` fonksiyonu, dosya yoksa otomatik olarak `st.secrets["telegram"]` okur.
+> **Not:** `telegram_ayar.json` ve `portfoy.json` dosyaları Streamlit Cloud'da **olmayacaktır**. `uyari.py`'daki `telegram_hazirla()` fonksiyonu, dosya yoksa otomatik olarak `st.secrets["telegram"]` okur. `app.py`'daki portföy yükleyici de `portfoy.json` yoksa `st.secrets["PORTFOY_JSON"]` okur.
 
 ---
 

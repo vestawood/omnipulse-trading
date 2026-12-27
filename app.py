@@ -877,7 +877,6 @@ def _kodlari_ekle():
 # --------------------------------------------------------------- kenar çubuk
 with st.sidebar:
     st.header("📋 İzleme Listeniz")
-    secili_hisse = st.selectbox("Listeden Hisse Seçin:", st.session_state.hisse_listesi, key="secili_hisse")
     yeni_hisse = (st.selectbox("Listede Olmayan Hisse Ekle (yazarak ara, örn: MIATK):",
                                [k_ for k_ in BIST_KODLARI if k_ not in st.session_state.hisse_listesi],
                                index=None, accept_new_options=True, placeholder="Kod yazın: T, TH, THY...") or "").strip().upper()
@@ -960,6 +959,26 @@ with st.sidebar:
 MAKS_FITIL = 0.5                       # üst fitil / mum aralığı bundan büyükse kırılım şüpheli
 BT_KW = dict(rvol_esik=min_rvol, be_r=be_r, maks_fitil=MAKS_FITIL)
 
+# --------------------------------------------------------------- top stock selector (mobile friendly)
+col_sel1, col_sel2 = st.columns([3, 1])
+secili_hisse = col_sel1.selectbox("📋 Hisse Seçin:", st.session_state.hisse_listesi, key="secili_hisse")
+yeni_hisse_top = col_sel2.text_input("Hisse kodu (örn. THYAO):", key="yeni_hisse_top", placeholder="Kod yazın...")
+if yeni_hisse_top:
+    temiz = A.kod_temizle(yeni_hisse_top)
+    if temiz is None:
+        st.warning("Geçersiz kod.")
+    elif temiz not in st.session_state.hisse_listesi:
+        st.session_state.hisse_listesi.insert(0, temiz)
+        try:
+            A.liste_kaydet(HISSELER_YOLU, st.session_state.hisse_listesi)
+        except OSError as e_:
+            st.warning(f"hisseler.txt yazılamadı ({e_}); liste yalnızca bu oturumda geçerli.")
+        secili_hisse = temiz
+        st.rerun()
+    elif temiz is not None:
+        secili_hisse = temiz
+        st.rerun()
+
 st.title(f"📊 {secili_hisse}: Açılış Aralığı (ORB) Kırılım Paneli")
 st.caption(f"Sürüm v{APP_SURUM}")
 
@@ -968,8 +987,8 @@ if df5.empty or len(A.seans_filtrele(df5)) < 200:
     st.error(f"{secili_hisse} için yeterli 5 dakikalık veri alınamadı (Yahoo erişimi veya sembol).")
     st.stop()
 
-tab_plan, tab_portfoy, tab_test, tab_grafik, tab_tarama, tab_arastirma, tab_v3 = st.tabs(
-    ["🚀 Canlı Plan", "💼 Portföy", "📊 Geçmiş Test", "🕯️ Grafik", "🔍 Tarayıcı", "🔬 Araştırma", "🎯 v3 Tarama"])
+tab_plan, tab_portfoy, tab_grafik, tab_tarama, tab_arastirma, tab_v3 = st.tabs(
+    ["🚀 Canlı Plan", "💼 Portföy", "🕯️ Grafik", "🔍 Tarayıcı", "🔬 Araştırma", "🎯 v3 Tarama"])
 
 # ===================================================================== PLAN
 with tab_plan:
@@ -1206,20 +1225,50 @@ with tab_plan:
 with tab_portfoy:
     st.subheader("💼 Portföy: maliyet, kâr/zarar ve pozisyon uyarıları")
     bugun_tr = (datetime.now(timezone.utc) + timedelta(hours=3)).date()
+
+    # portfoy.json'u yükle; yoksa Streamlit secrets'tan ("PORTFOY_JSON" anahtarı) yüklemeyi dener
+    pf = None
     try:
         pf = A.portfoy_yukle(PORTFOY_YOLU)
     except Exception as e_:
-        st.error(f"portfoy.json okunamadı ({e_}). Veri kaybetmemek için portföy kapalı tutuldu: dosyayı elle düzeltin "
-                 f"veya aynı klasördeki portfoy.json.bak yedeğini portfoy.json adıyla geri koyun.")
-        pf = None
+        log_msg = str(e_)
+    else:
+        log_msg = None
 
-    if pf is not None:
-        islemler, hedefler = pf["islemler"], pf["hedefler"]
+    if pf is None and _HAS_STREAMLIT:
+        try:
+            secrets_pf = st.secrets.get("PORTFOY_JSON", None)
+            if secrets_pf:
+                import json as _json
+                if isinstance(secrets_pf, str):
+                    pf = _json.loads(secrets_pf)
+                elif isinstance(secrets_pf, dict):
+                    pf = secrets_pf
+                if pf:
+                    st.info("📥 Portföy Streamlit Secrets'tan yüklendi (portfoy.json bulunamadı). Değişiklikler yalnızca bu oturumda kalır.")
+        except Exception:
+            pass
 
-        def pf_kaydet():
+    if pf is None:
+        pf = {"islemler": [], "hedefler": {}}
+
+    # session_state'te sakla (değişiklikleri oturum boyunca tut)
+    if "pf_islemler" not in st.session_state:
+        st.session_state["pf_islemler"] = list(pf.get("islemler", []))
+    if "pf_hedefler" not in st.session_state:
+        st.session_state["pf_hedefler"] = dict(pf.get("hedefler", {}))
+
+    islemler = st.session_state["pf_islemler"]
+    hedefler = st.session_state["pf_hedefler"]
+
+    def pf_kaydet():
+        """Yerel dosyaya yaz (Streamlit Cloud'da dosya yoksa yazamaz, sadece session_state günceller)."""
+        try:
             A.portfoy_kaydet(PORTFOY_YOLU, {"islemler": islemler, "hedefler": hedefler})
+        except (FileNotFoundError, OSError):
+            pass  # Cloud'da dosya yazma yok; session_state'de kalır
 
-        # ------------------------------------------------------------ işlem ekle
+    # ------------------------------------------------------------ işlem ekle
         with st.expander("➕ İşlem ekle (alış / satış)", expanded=not islemler):
             with st.form("pf_islem", clear_on_submit=True):
                 f1, f2, f3, f4 = st.columns(4)
@@ -1649,92 +1698,6 @@ with tab_portfoy:
                 st.download_button("⬇️ İşlemleri CSV indir", gecmis.to_csv(index=False).encode("utf-8-sig"),
                                    "portfoy_islemler.csv", "text/csv")
 
-# ============================================================ GEÇMİŞ TEST
-with tab_test:
-    st.subheader(f"{secili_hisse}: aynı kural son ~60 işlem gününde nasıl çalışırdı?")
-    be_kisa = "+1R'de stop girişe, " if be_r else ""
-    st.caption(f"Kural: 10:15'ten sonra 5 dk kapanışı OR tavanı üstündeyse (hacim ≥ {min_rvol:g}×, üst fitil ≤ {MAKS_FITIL:g}, "
-               f"kovalama ≤ 0.5R) sonraki mum açılışından al, stop = {stop_etiket}, hedef = {hedef_r:g}R, en geç {son_giris}, "
-               f"{be_kisa}gün sonunda kapat, tek yön maliyet %{maliyet_yuzde:.2f}. "
-               f"Aynı mumda stop ve hedef görülürse stop sayılır.")
-    if not ob:
-        st.info("Bu ayarlarla işlem üretilemedi.")
-    else:
-        a, b, c, d, e = st.columns(5)
-        a.metric("İşlem / Gün", f"{ob['islem']} / {ob['gun']}")
-        b.metric("Kazanma", f"%{ob['kazanma']:.0f}")
-        c.metric("Ort. R", f"{ob['ort_r']:+.2f}", f"± {ob['hata']:.2f} (std. hata)", delta_color="off")
-        d.metric("Toplam R", f"{ob['toplam_r']:+.1f}")
-        e.metric("Profit Factor", "∞" if np.isinf(ob["pf"]) else f"{ob['pf']:.2f}")
-        if ob["anlamli"]:
-            st.success("Ortalama R, 2 standart hata payıyla bile pozitif: istatistiksel olarak umut verici.")
-        elif ob["ort_r"] > 0:
-            st.warning("Ortalama pozitif ama örneklem küçük/gürültülü: şans olabilir. Kanıtlanmış sayılmaz.")
-        else:
-            st.error("Ortalama R sıfır veya negatif: bu ayarlarla bu hissede kural geçmişte para kaybettirirdi.")
-        st.line_chart(trades.set_index("Tarih")["R"].cumsum().rename("Kümülatif R"))
-        st.dataframe(trades, hide_index=True)
-
-    st.markdown("---")
-    st.markdown(f"**Günlük dip-dönüşü kuralı** (CCI −{A.cci_esik()} üstüne dönüş + yükselen kapanış; ertesi gün açılıştan al; "
-                "stop = son 5 günün dibi; hedef = Bollinger orta bandı; en çok 15 gün; son ~2 yıl)")
-    gtr = A.gunluk_backtest(dd, maliyet=maliyet)
-    goz = A.ozet(gtr, len(dd))
-    if goz:
-        g1, g2, g3, g4 = st.columns(4)
-        g1.metric("İşlem", f"{goz['islem']}")
-        g2.metric("Kazanma", f"%{goz['kazanma']:.0f}")
-        g3.metric("Ort. R", f"{goz['ort_r']:+.2f}", f"± {goz['hata']:.2f}", delta_color="off")
-        g4.metric("Toplam R", f"{goz['toplam_r']:+.1f}")
-        if goz["anlamli"]:
-            st.success("Bu hissede kural istatistiksel olarak umut verici.")
-        else:
-            st.warning("İşlem sayısı az; sonuç tek hissede kanıt sayılmaz. Tarayıcı sekmesindeki havuzlu sonuca bakın.")
-        st.dataframe(gtr, hide_index=True)
-    else:
-        st.info("Bu hissede son ~2 yılda kural işlem üretmedi.")
-
-    st.markdown("---")
-    st.markdown("**Giriş yöntemi karşılaştırması** (aynı stop, hedef ve filtrelerle)")
-    kar_satir = []
-    for ad, gm in (("Kırılım kapanışında gir", "kirilim"), ("Retest bekle (OR tavanına dönüp tutunursa)", "retest")):
-        t_, g_ = A.orb_backtest(df5, stop_kod, hedef_r, son_giris, maliyet, giris_modu=gm, **BT_KW)
-        o_ = A.ozet(t_, g_)
-        kar_satir.append({"Giriş yöntemi": ad, "İşlem": o_["islem"] if o_ else 0,
-                          "Kazanma %": round(o_["kazanma"]) if o_ else None,
-                          "Ort. R": round(o_["ort_r"], 2) if o_ else None,
-                          "± Hata": round(o_["hata"], 2) if o_ and o_["hata"] == o_["hata"] else None,
-                          "Toplam R": round(o_["toplam_r"], 1) if o_ else None})
-    st.dataframe(pd.DataFrame(kar_satir), hide_index=True)
-    st.caption("Retest, sahte kırılımları eler ama bazı güçlü hareketleri kaçırır. Fark, hata payının içindeyse "
-               "birini diğerine tercih etmek için kanıt yoktur.")
-
-    st.markdown("---")
-    st.markdown("**Parametre taraması: eğitim / sınama ayrımlı** (stop yeri × hedef × saat × hacim filtresi × giriş yöntemi × başabaş)")
-    st.caption("Günlerin ilk %70'i eğitim, son %30'u sınama. Tablo yalnızca eğitim sonucuna göre sıralanır; "
-               "sınama sütunları 'seçtiğim ayar görmediği günlerde de çalıştı mı?' sorusunun cevabıdır.")
-    if st.button("🔬 Taramayı Çalıştır"):
-        with st.spinner("Yaklaşık 120 kombinasyon deneniyor..."):
-            tablo, oz_g = A.parametre_tara(df5, maliyet)
-        if tablo.empty:
-            st.info("Sonuç üretilemedi (yeterli işlem veya gün yok).")
-        else:
-            st.dataframe(tablo.head(15), hide_index=True)
-            if oz_g and oz_g["ilk10_sinama_ort"] == oz_g["ilk10_sinama_ort"]:
-                st.markdown(f"**Eğitimde en iyi 10 ayarın sınama ortalaması: {oz_g['ilk10_sinama_ort']:+.2f} R** "
-                            f"(%{oz_g['ilk10_sinama_pozitif']:.0f}'i pozitif) · tüm {oz_g['kombinasyon']} ayarın sınama ortalaması: "
-                            f"{oz_g['tum_sinama_ort']:+.2f} R · sınama başlangıcı: {oz_g['kesim']}")
-                if oz_g["ilk10_sinama_ort"] <= 0:
-                    st.error("Eğitimde iyi görünen ayarlar sınamada tutmadı: geçmişe uydurma. Bu ayarlara güvenmeyin.")
-                elif oz_g["ilk10_sinama_ort"] <= oz_g["tum_sinama_ort"]:
-                    st.warning("En iyi seçilen ayarlar, rastgele seçilenlerden iyi değil: seçimin değeri yok.")
-                else:
-                    st.info("Sınama pozitif, ama sınama döneminde işlem sayısı azdır (tabloda 'Sınama ± hata'ya bakın). "
-                            "Hata payının 2 katını aşmayan sonuçlar şans olabilir; en güvenilir kanıt, parayı koymadan önce "
-                            "birkaç hafta gerçek zamanlı (kâğıt üzerinde) izlemektir.")
-            st.caption("⚠️ Ayarlar birbirine çok benzer olduğundan 120 kombinasyon 120 bağımsız kanıt değildir. "
-                       "60 günde hisse başına 20-30 işlem azdır.")
-
 # ===================================================================== GRAFİK
 with tab_grafik:
     zs = st.radio("Zaman dilimi:", ["Günlük", "4 Saatlik", "1 Saatlik", "15 Dakikalık", "5 Dakikalık"],
@@ -1747,8 +1710,10 @@ with tab_grafik:
                                                                    horizontal=True, key="tam_gun_sure")]
     df_tam = veri_cek(secili_hisse, p, i)
     if not df_tam.empty:
-        tv_grafik_ciz(df_tam, f"tv_tam_{secili_hisse}_{i}_{p}", vwap_goster=i in ("5m", "15m", "1h"), kod=secili_hisse,
-                      n=800 if i == "1d" else (300 if i == "15m" else 150))
+        plan_grafik_ciz(df_tam, giris, stop, hedef, or_high, or_low,
+                        vwap_goster=i in ("5m", "15m", "1h"),
+                        gorunen_bar=100 if i == "5m" else 60,
+                        canli=canli_fiyat, canli_ts=canli_ts)
 
 # ==================================================================== TARAYICI
 with tab_tarama:
@@ -1846,7 +1811,25 @@ with tab_tarama:
 
 # =================================================================== ARAŞTIRMA
 with tab_arastirma:
-    st.subheader(f"🔬 {secili_hisse}: gösterge uyumu ve mevsimsellik (alınabilen tüm geçmiş, günlük)")
+    col_ar1, col_ar2 = st.columns([3, 1])
+    secili_hisse_ar = col_ar1.selectbox("📋 Hisse Seçin:", st.session_state.hisse_listesi, key="secili_hisse_ar")
+    yeni_hisse_ar = col_ar2.text_input("Hisse kodu (örn. THYAO):", key="yeni_hisse_ar", placeholder="Kod yazın...")
+    if yeni_hisse_ar:
+        temiz = A.kod_temizle(yeni_hisse_ar)
+        if temiz is None:
+            st.warning("Geçersiz kod.")
+        elif temiz not in st.session_state.hisse_listesi:
+            st.session_state.hisse_listesi.insert(0, temiz)
+            try:
+                A.liste_kaydet(HISSELER_YOLU, st.session_state.hisse_listesi)
+            except OSError as e_:
+                st.warning(f"hisseler.txt yazılamadı ({e_}); liste yalnızca bu oturumda geçerli.")
+            secili_hisse_ar = temiz
+            st.rerun()
+        elif temiz is not None:
+            secili_hisse_ar = temiz
+            st.rerun()
+    st.subheader(f"🔬 {secili_hisse_ar}: gösterge uyumu ve mevsimsellik (alınabilen tüm geçmiş, günlük)")
     st.caption("Soru 1: Bu hissede Bollinger alt bant, RSI ve CCI dönüşleri geçmişte gerçekten işe yaramış mı? "
                "Soru 2: Bu hisse belirli aylarda sistematik olarak yükseliyor mu? "
                "'Fazla' = kuralın getirisi − hissenin her gün alınsaymış ortalaması; yani hissenin kendi yükselişi sayılmaz. "
