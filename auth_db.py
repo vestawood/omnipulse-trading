@@ -67,8 +67,8 @@ def _fetch_or_create_profile(sb, user, full_name: Optional[str] = None) -> Optio
                 "plan": profile.get("plan", plan),
                 "is_active": profile.get("is_active", True),
             }
-    except Exception:
-        pass
+    except Exception as e:
+        raise
 
     try:
         sb.table("user_profiles").insert({
@@ -79,8 +79,8 @@ def _fetch_or_create_profile(sb, user, full_name: Optional[str] = None) -> Optio
             "is_active": True,
         }).execute()
         return {"id": uid, "email": email, "full_name": full_name or "", "plan": plan, "is_active": True}
-    except Exception:
-        return None
+    except Exception as e:
+        raise
 
 
 def require_auth() -> Optional[Dict[str, Any]]:
