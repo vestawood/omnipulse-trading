@@ -850,57 +850,13 @@ def gosterge_ayar_paneli():
                         st.color_picker(etiket, value=mevcut[ad][alan], key=k, on_change=_gst_uygula, args=(ad, alan, k))
 
 
-def _kodlari_ekle():
-    """Elle yazılan kodları (virgül/boşlukla ayrılmış) listeye ekler ve ilkini seçer (v1.35). Enter ile de çalışır."""
-    ham = str(st.session_state.get("elle_kodlar", ""))
-    eklenen, gecersiz = [], []
-    for p_ in __import__("re").split(r"[,\s;]+", ham):
-        if not p_:
-            continue
-        k_ = A.kod_temizle(p_)
-        if k_ is None:
-            gecersiz.append(p_)
-        elif k_ not in st.session_state.hisse_listesi:
-            st.session_state.hisse_listesi.insert(0, k_)
-            eklenen.append(k_)
-        elif k_ not in eklenen:
-            eklenen.append(k_)
-    if eklenen:
-        st.session_state["secili_hisse"] = eklenen[0]
-        try:
-            A.liste_kaydet(HISSELER_YOLU, st.session_state.hisse_listesi)
-        except OSError as e_:
-            gecersiz.append(f"hisseler.txt yazılamadı: {e_}")
-    st.session_state["ekle_mesaj"] = ("Eklendi/seçildi: " + ", ".join(eklenen) if eklenen else "Eklenen yok.") + (
-        ("  Geçersiz: " + ", ".join(gecersiz)) if gecersiz else "")
 
 
 # --------------------------------------------------------------- kenar çubuk
 with st.sidebar:
     st.header("📋 İzleme Listeniz")
     secili_hisse = st.selectbox("Listeden Hisse Seçin:", st.session_state.hisse_listesi, key="secili_hisse")
-    yeni_hisse = (st.selectbox("Listede Olmayan Hisse Ekle (yazarak ara, örn: MIATK):",
-                               [k_ for k_ in BIST_KODLARI if k_ not in st.session_state.hisse_listesi],
-                               index=None, accept_new_options=True, placeholder="Kod yazın: T, TH, THY...") or "").strip().upper()
-    if st.button("➕ Listeye Ekle ve Seç") and yeni_hisse:
-        temiz = A.kod_temizle(yeni_hisse)
-        if temiz is None:
-            st.warning("Geçersiz kod.")
-        elif temiz not in st.session_state.hisse_listesi:
-            st.session_state.hisse_listesi.insert(0, temiz)
-            try:
-                A.liste_kaydet(HISSELER_YOLU, st.session_state.hisse_listesi)
-            except OSError as e_:
-                st.warning(f"hisseler.txt yazılamadı ({e_}); liste yalnızca bu oturumda geçerli.")
-            st.rerun()
-        elif temiz is not None:
-            st.rerun()
-    with st.form("kod_ekle_formu", clear_on_submit=True):
-        st.text_input("Kodu elle yazın (virgülle birden çok): XAUUSD, XAGUSD, XAUTRYG, XAGTRYG", key="elle_kodlar")
-        st.form_submit_button("➕ Ekle", on_click=_kodlari_ekle)
-    if st.session_state.get("ekle_mesaj"):
-        st.info(st.session_state.pop("ekle_mesaj"))
-    st.caption("Liste hisseler.txt dosyasına kaydedilir; Telegram uyarı programı (uyari.py) aynı listeyi izler.")
+    st.caption("Liste hisseler.txt dosyasına saklanır; Telegram uyarı programı (uyari.py) aynı listeyi izler.")
 
     st.markdown("---")
     st.header("💰 Kasa ve Risk")
@@ -961,9 +917,6 @@ with st.sidebar:
 MAKS_FITIL = 0.5                       # üst fitil / mum aralığı bundan büyükse kırılım şüpheli
 BT_KW = dict(rvol_esik=min_rvol, be_r=be_r, maks_fitil=MAKS_FITIL)
 
-st.title(f"📊 {secili_hisse}: Açılış Aralığı (ORB) Kırılım Paneli")
-st.caption(f"Sürüm v{APP_SURUM}")
-
 df5 = veri_cek(secili_hisse, "60d", "5m")
 if df5.empty or len(A.seans_filtrele(df5)) < 200:
     st.error(f"{secili_hisse} için yeterli 5 dakikalık veri alınamadı (Yahoo erişimi veya sembol).")
@@ -974,6 +927,8 @@ tab_plan, tab_portfoy, tab_tarama, tab_v3 = st.tabs(
 
 # ===================================================================== PLAN
 with tab_plan:
+    st.title(f"📊 {secili_hisse}: Açılış Aralığı (ORB) Kırılım Paneli")
+    st.caption(f"Sürüm v{APP_SURUM}")
     or_bilgi = A.bugun_or(df5)
     son_fiyat = round(float(df5["Close"].iloc[-1]), 2)
     adim = A.fiyat_adimi(son_fiyat)
