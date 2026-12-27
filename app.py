@@ -21,7 +21,25 @@ import yfinance as yf
 
 import analiz as A
 
-st.set_page_config(page_title="BIST ORB Paneli", layout="wide")
+st.set_page_config(page_title="OmniPulse Trading", page_icon="logo.png", layout="wide")
+
+st.markdown(
+    """
+    <style>
+    /* Hide Streamlit top header bar & deploy button */
+    header[data-testid="stHeader"] {visibility: hidden; height: 0; padding: 0;}
+    .stDeployButton {visibility: hidden;}
+    /* Hide bottom "Hosted with Streamlit" footer */
+    footer {visibility: hidden; height: 0; padding: 0;}
+    /* Mobile-friendly padding */
+    .block-container {padding-top: 0.5rem; padding-bottom: 0.5rem;}
+    @media (max-width: 640px) {
+        .block-container {padding-left: 0.75rem; padding-right: 0.75rem;}
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 # --------------------------------------------------------------- şifre kilidi (yalnızca Streamlit Cloud'da)
 try:
