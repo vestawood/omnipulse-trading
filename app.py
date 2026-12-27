@@ -978,33 +978,7 @@ with st.sidebar:
 MAKS_FITIL = 0.5                       # üst fitil / mum aralığı bundan büyükse kırılım şüpheli
 BT_KW = dict(rvol_esik=min_rvol, be_r=be_r, maks_fitil=MAKS_FITIL)
 
-# --------------------------------------------------------------- top stock selector (mobile friendly)
-col_sel1, col_sel2 = st.columns([3, 1])
-secili_hisse = col_sel1.selectbox("📋 Hisse Seçin:", st.session_state.hisse_listesi, key="secili_hisse")
-yeni_hisse_top = col_sel2.text_input("Hisse kodu (örn. THYAO):", key="yeni_hisse_top", placeholder="Kod yazın...")
-if yeni_hisse_top:
-    temiz = A.kod_temizle(yeni_hisse_top)
-    if temiz is None:
-        st.warning("Geçersiz kod.")
-    elif temiz not in st.session_state.hisse_listesi:
-        st.session_state.hisse_listesi.insert(0, temiz)
-        try:
-            A.liste_kaydet(HISSELER_YOLU, st.session_state.hisse_listesi)
-        except OSError as e_:
-            st.warning(f"hisseler.txt yazılamadı ({e_}); liste yalnızca bu oturumda geçerli.")
-        secili_hisse = temiz
-        st.rerun()
-    elif temiz is not None:
-        secili_hisse = temiz
-        st.rerun()
 
-st.title(f"📊 {secili_hisse}: Açılış Aralığı (ORB) Kırılım Paneli")
-st.caption(f"Sürüm v{APP_SURUM}")
-
-df5 = veri_cek(secili_hisse, "60d", "5m")
-if df5.empty or len(A.seans_filtrele(df5)) < 200:
-    st.error(f"{secili_hisse} için yeterli 5 dakikalık veri alınamadı (Yahoo erişimi veya sembol).")
-    st.stop()
 
 tab_nav = st.radio(
     "",
@@ -1016,6 +990,34 @@ tab_nav = st.radio(
 
 # ===================================================================== PLAN
 if tab_nav == "🚀 Canlı Plan":
+        # --------------------------------------------------------------- top stock selector (mobile friendly)
+        col_sel1, col_sel2 = st.columns([3, 1])
+        secili_hisse = col_sel1.selectbox("📋 Hisse Seçin:", st.session_state.hisse_listesi, key="secili_hisse")
+        yeni_hisse_top = col_sel2.text_input("Hisse kodu (örn. THYAO):", key="yeni_hisse_top", placeholder="Kod yazın...")
+        if yeni_hisse_top:
+            temiz = A.kod_temizle(yeni_hisse_top)
+            if temiz is None:
+                st.warning("Geçersiz kod.")
+            elif temiz not in st.session_state.hisse_listesi:
+                st.session_state.hisse_listesi.insert(0, temiz)
+                try:
+                    A.liste_kaydet(HISSELER_YOLU, st.session_state.hisse_listesi)
+                except OSError as e_:
+                    st.warning(f"hisseler.txt yazılamadı ({e_}); liste yalnızca bu oturumda geçerli.")
+                secili_hisse = temiz
+                st.rerun()
+            elif temiz is not None:
+                secili_hisse = temiz
+                st.rerun()
+
+        st.title(f"📊 {secili_hisse}: Açılış Aralığı (ORB) Kırılım Paneli")
+        st.caption(f"Sürüm v{APP_SURUM}")
+
+        df5 = veri_cek(secili_hisse, "60d", "5m")
+        if df5.empty or len(A.seans_filtrele(df5)) < 200:
+            st.error(f"{secili_hisse} için yeterli 5 dakikalık veri alınamadı (Yahoo erişimi veya sembol).")
+            st.stop()
+
         or_bilgi = A.bugun_or(df5)
         son_fiyat = round(float(df5["Close"].iloc[-1]), 2)
         adim = A.fiyat_adimi(son_fiyat)
@@ -1250,6 +1252,9 @@ if tab_nav == "💼 Portföy":
         st.subheader("💼 PORTFÖY HİSSE DAĞILIMI")
         bugun_tr = (datetime.now(timezone.utc) + timedelta(hours=3)).date()
 
+        # kasa yoksa varsayılan ata (bölme hatası önle)
+        kasa = float(st.session_state.get("kasa", 100000))
+
         # portfoy.json'u yükle; yoksa Streamlit secrets'tan ("PORTFOY_JSON" anahtarı) yüklemeyi dener
         pf = None
         try:
@@ -1397,122 +1402,131 @@ if tab_nav == "💼 Portföy":
             satirlar, kararlar = [], []
             top_maliyet = top_deger = 0.0
 
-            # kasa sıfırsa bölme hatası önle
-            kasa_g = max(float(kasa), 1.0)
+            try:
+                # kasa sıfırsa bölme hatası önle
+                kasa_g = max(float(kasa), 1.0)
 
-            # --- güvenli veri çekme (timeout ile, donmayı engeller) ---
-            def veri_cek_safe(sembol, period, interval, timeout_s=10.0):
-                """Yahoo verisini kısa timeout ile çeker; donma riskini önler."""
-                from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+                # --- güvenli veri çekme (timeout ile, donmayı engeller) ---
+                def veri_cek_safe(sembol, period, interval, timeout_s=10.0):
+                    """Yahoo verisini kısa timeout ile çeker; donma riskini önler."""
+                    from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 
-                def _fetch():
-                    return veri_cek(sembol, period, interval)
+                    def _fetch():
+                        return veri_cek(sembol, period, interval)
 
-                with ThreadPoolExecutor(max_workers=1) as ex:
-                    fut = ex.submit(_fetch)
+                    with ThreadPoolExecutor(max_workers=1) as ex:
+                        fut = ex.submit(_fetch)
+                        try:
+                            return fut.result(timeout=timeout_s)
+                        except FuturesTimeoutError:
+                            return pd.DataFrame()
+                        except Exception:
+                            return pd.DataFrame()
+
+                try:
+                    xu_endeks = veri_cek_safe("XU100", "2y", "1d")
+                except Exception:
+                    xu_endeks = None
+
+                for k_, v_ in acik.items():
+                    lot_ = max(int(v_["lot"]), 1)  # sıfıra bölme koruması
+                    ort = v_["maliyet"] / lot_
                     try:
-                        return fut.result(timeout=timeout_s)
-                    except FuturesTimeoutError:
-                        return pd.DataFrame()
+                        dk = veri_cek_safe(k_, "2y", "1d")
                     except Exception:
-                        return pd.DataFrame()
+                        dk = pd.DataFrame()
+                    yahoo_f = float(dk["Close"].iloc[-1]) if not dk.empty else None
+                    fiyat_k = elle.get(k_) or yahoo_f
+                    fiyat_var = fiyat_k is not None
+                    gun_pct = None                                           # bugünkü değişim: güncel fiyat / bir önceki kapanış
+                    if fiyat_var and not dk.empty and len(dk) > 1:
+                        gun_pct = (fiyat_k / float(dk["Close"].iloc[-2]) - 1) * 100
+                    fiyat_k = fiyat_k if fiyat_var else ort                  # fiyat yoksa K/Z sıfır sayılır, satır işaretlenir
+                    deger = v_["lot"] * fiyat_k
+                    kz_tl = deger * (1 - cik_kom) - v_["maliyet"]
+                    top_maliyet += v_["maliyet"]
+                    top_deger += deger
+                    hd = hedefler.get(k_, {})
+                    try:
+                        ar_k = arastirma_al(k_)
+                    except Exception:
+                        ar_k = None
+                    gz_k = {"dip_durum": ar_k["goz"]["durum"]["birlesim"]} if ar_k and ar_k.get("goz") else None
+                    q = (A.pozisyon_karari(dk, v_["lot"], ort, fiyat_k, kasa, tek_hisse_yuzde, max_kayip_eff,
+                                           hd.get("stop"), hd.get("hedef"), cik_kom, gz_k, ufuk, xu_endeks) if (fiyat_var and not dk.empty) else None)
+                    if q:
+                        q["mevsim"] = mevsim_notu(ar_k)
+                        kararlar.append((k_, q))
+                    alis_a, kismi_a = alis_listesi(k_)
+                    satirlar.append({"Hisse": k_, "Lot": v_["lot"],
+                                     "Alış fiyatları": " · ".join(f"{l_} @ {tr_sayi(f_)}" for l_, f_ in alis_a) + (" *" if kismi_a else ""),
+                                     "Alış maliyeti (TL)": round(v_["maliyet"], 2),
+                                     "Ort. maliyet": round(ort, 2),
+                                     "Güncel": round(fiyat_k, 2) if fiyat_var else None,
+                                     "Bugün (%)": round(gun_pct, 2) if gun_pct is not None else None,
+                                     "Fiyat kaynağı": "elle" if k_ in elle else ("Yahoo" if yahoo_f else "YOK"),
+                                     "Değer (TL)": round(deger, 2), "K/Z (TL)": round(kz_tl, 2),
+                                     "K/Z (%)": round(kz_tl / v_["maliyet"] * 100, 1),
+                                     "Ağırlık (%)": round(deger / kasa_g * 100, 1),
+                                     "Günlük stop": q["stop"] if q else None, "Uyarı": q["etiket"] if q else "veri yok"})
+            except Exception as e_:
+                st.error(f"Portföy veri yükleme hatası: {e_}")
 
             try:
-                xu_endeks = veri_cek_safe("XU100", "2y", "1d")
-            except Exception:
-                xu_endeks = None
+                gerceklesen = sum(v_["gerceklesen"] for v_ in poz.values())
+                gerceklesmemis = top_deger * (1 - cik_kom) - top_maliyet if acik else 0.0
+                m1, m2, m3, m4, m5 = st.columns(5)
+                m1.metric("Yatırımdaki maliyet", f"{tr_s(top_maliyet, 0)} TL", f"kasanın %{top_maliyet / kasa_g * 100:.0f}'i", delta_color="off")
+                m2.metric("Güncel değer", f"{tr_s(top_deger, 0)} TL")
+                m3.metric("Gerçekleşmemiş K/Z", f"{tr_s(gerceklesmemis, 0)} TL",
+                          f"{gerceklesmemis / top_maliyet * 100:+.1f}%" if top_maliyet else None)
+                m4.metric("Gerçekleşen K/Z", f"{tr_s(gerceklesen, 0)} TL")
+                m5.metric("Toplam K/Z", f"{tr_s(gerceklesen + gerceklesmemis, 0)} TL")
+                st.caption(f"Gerçekleşmemiş K/Z, olası çıkış maliyeti (%{maliyet_yuzde:.2f}) düşülerek hesaplanır. Ağırlık, kenar çubuktaki "
+                           f"'Toplam Kasanız' ({tr_s(kasa, 0)} TL) üzerinden alınır. Maliyet: ağırlıklı ortalama, alış komisyonu dahil.")
+                if top_maliyet > kasa_g:
+                    st.warning("Portföy maliyeti kenar çubuktaki kasayı aşıyor: 'Toplam Kasanız' değerini güncelleyin, yoksa ağırlıklar yanlış çıkar.")
+            except Exception as e_:
+                st.error(f"Portföy metrik hatası: {e_}")
 
-            for k_, v_ in acik.items():
-                lot_ = max(int(v_["lot"]), 1)  # sıfıra bölme koruması
-                ort = v_["maliyet"] / lot_
-                try:
-                    dk = veri_cek_safe(k_, "2y", "1d")
-                except Exception:
-                    dk = pd.DataFrame()
-                yahoo_f = float(dk["Close"].iloc[-1]) if not dk.empty else None
-                fiyat_k = elle.get(k_) or yahoo_f
-                fiyat_var = fiyat_k is not None
-                gun_pct = None                                           # bugünkü değişim: güncel fiyat / bir önceki kapanış
-                if fiyat_var and not dk.empty and len(dk) > 1:
-                    gun_pct = (fiyat_k / float(dk["Close"].iloc[-2]) - 1) * 100
-                fiyat_k = fiyat_k if fiyat_var else ort                  # fiyat yoksa K/Z sıfır sayılır, satır işaretlenir
-                deger = v_["lot"] * fiyat_k
-                kz_tl = deger * (1 - cik_kom) - v_["maliyet"]
-                top_maliyet += v_["maliyet"]
-                top_deger += deger
-                hd = hedefler.get(k_, {})
-                try:
-                    ar_k = arastirma_al(k_)
-                except Exception:
-                    ar_k = None
-                gz_k = {"dip_durum": ar_k["goz"]["durum"]["birlesim"]} if ar_k and ar_k.get("goz") else None
-                q = (A.pozisyon_karari(dk, v_["lot"], ort, fiyat_k, kasa, tek_hisse_yuzde, max_kayip_eff,
-                                       hd.get("stop"), hd.get("hedef"), cik_kom, gz_k, ufuk, xu_endeks) if (fiyat_var and not dk.empty) else None)
-                if q:
-                    q["mevsim"] = mevsim_notu(ar_k)
-                    kararlar.append((k_, q))
-                alis_a, kismi_a = alis_listesi(k_)
-                satirlar.append({"Hisse": k_, "Lot": v_["lot"],
-                                 "Alış fiyatları": " · ".join(f"{l_} @ {tr_sayi(f_)}" for l_, f_ in alis_a) + (" *" if kismi_a else ""),
-                                 "Alış maliyeti (TL)": round(v_["maliyet"], 2),
-                                 "Ort. maliyet": round(ort, 2),
-                                 "Güncel": round(fiyat_k, 2) if fiyat_var else None,
-                                 "Bugün (%)": round(gun_pct, 2) if gun_pct is not None else None,
-                                 "Fiyat kaynağı": "elle" if k_ in elle else ("Yahoo" if yahoo_f else "YOK"),
-                                 "Değer (TL)": round(deger, 2), "K/Z (TL)": round(kz_tl, 2),
-                                 "K/Z (%)": round(kz_tl / v_["maliyet"] * 100, 1),
-                                 "Ağırlık (%)": round(deger / kasa_g * 100, 1),
-                                 "Günlük stop": q["stop"] if q else None, "Uyarı": q["etiket"] if q else "veri yok"})
+            try:
+                if satirlar:
+                    df_pf = pd.DataFrame(satirlar)
+                    yesil, kirmizi = "color: #16a34a; font-weight: 600", "color: #dc2626; font-weight: 600"
+                    df_pf["Hisse"] = [("▲ " if b > 0 else "▼ " if b < 0 else "") + h if pd.notna(b) else h
+                                      for h, b in zip(df_pf["Hisse"], df_pf["Bugün (%)"])]
+                    stil = df_pf.style.format({"Alış maliyeti (TL)": tr_sayi, "Ort. maliyet": tr_sayi, "Güncel": tr_sayi,
+                                               "Bugün (%)": lambda x: tr_sayi(x, 2, True), "K/Z (TL)": lambda x: tr_sayi(x, 2, True),
+                                               "K/Z (%)": lambda x: tr_sayi(x, 1, True), "Değer (TL)": tr_sayi,
+                                               "Ağırlık (%)": lambda x: tr_sayi(x, 1), "Günlük stop": tr_sayi}, na_rep="-")
+                    stil_map = getattr(stil, "map", None) or stil.applymap            # pandas 2.1+ 'map', eskisinde 'applymap'
+                    stil = stil_map(lambda v: "" if (pd.isna(v) or v == 0) else (yesil if v > 0 else kirmizi),
+                                    subset=["Bugün (%)", "K/Z (TL)", "K/Z (%)"])
+                    stil = getattr(stil, "map", None) or stil.applymap
+                    stil = stil(lambda v: yesil if str(v).startswith("▲") else (kirmizi if str(v).startswith("▼") else ""),
+                                subset=["Hisse"])
+                    st.dataframe(stil, hide_index=True)
+                    st.caption("▲ yeşil: hisse bugün bir önceki kapanışa göre yükseldi, ▼ kırmızı: düştü. Kâr (+) yeşil, zarar (−) kırmızı. "
+                               "Alış fiyatları: «lot @ fiyat»; alış maliyeti komisyon dahil toplam tutardır."
+                               + (" * Kısmi satış yapılmış: ağırlıklı ortalama yönteminde hangi alışın satıldığı belli olmadığından liste o dönemin tüm alışlarını gösterir."
+                                  if any(str(r_).endswith("*") for r_ in df_pf["Alış fiyatları"]) else ""))
+                    if any(s_["Fiyat kaynağı"] == "YOK" for s_ in satirlar):
+                        st.warning("Bazı hisselerde fiyat alınamadı (K/Z sıfır sayıldı, uyarı üretilmedi). Fiyatı elle girin.")
 
-            gerceklesen = sum(v_["gerceklesen"] for v_ in poz.values())
-            gerceklesmemis = top_deger * (1 - cik_kom) - top_maliyet if acik else 0.0
-            m1, m2, m3, m4, m5 = st.columns(5)
-            m1.metric("Yatırımdaki maliyet", f"{tr_s(top_maliyet, 0)} TL", f"kasanın %{top_maliyet / kasa_g * 100:.0f}'i", delta_color="off")
-            m2.metric("Güncel değer", f"{tr_s(top_deger, 0)} TL")
-            m3.metric("Gerçekleşmemiş K/Z", f"{tr_s(gerceklesmemis, 0)} TL",
-                      f"{gerceklesmemis / top_maliyet * 100:+.1f}%" if top_maliyet else None)
-            m4.metric("Gerçekleşen K/Z", f"{tr_s(gerceklesen, 0)} TL")
-            m5.metric("Toplam K/Z", f"{tr_s(gerceklesen + gerceklesmemis, 0)} TL")
-            st.caption(f"Gerçekleşmemiş K/Z, olası çıkış maliyeti (%{maliyet_yuzde:.2f}) düşülerek hesaplanır. Ağırlık, kenar çubuktaki "
-                       f"'Toplam Kasanız' ({tr_s(kasa, 0)} TL) üzerinden alınır. Maliyet: ağırlıklı ortalama, alış komisyonu dahil.")
-            if top_maliyet > kasa_g:
-                st.warning("Portföy maliyeti kenar çubuktaki kasayı aşıyor: 'Toplam Kasanız' değerini güncelleyin, yoksa ağırlıklar yanlış çıkar.")
-
-            if satirlar:
-                df_pf = pd.DataFrame(satirlar)
-                yesil, kirmizi = "color: #16a34a; font-weight: 600", "color: #dc2626; font-weight: 600"
-                df_pf["Hisse"] = [("▲ " if b > 0 else "▼ " if b < 0 else "") + h if pd.notna(b) else h
-                                  for h, b in zip(df_pf["Hisse"], df_pf["Bugün (%)"])]
-                stil = df_pf.style.format({"Alış maliyeti (TL)": tr_sayi, "Ort. maliyet": tr_sayi, "Güncel": tr_sayi,
-                                           "Bugün (%)": lambda x: tr_sayi(x, 2, True), "K/Z (TL)": lambda x: tr_sayi(x, 2, True),
-                                           "K/Z (%)": lambda x: tr_sayi(x, 1, True), "Değer (TL)": tr_sayi,
-                                           "Ağırlık (%)": lambda x: tr_sayi(x, 1), "Günlük stop": tr_sayi}, na_rep="-")
-                stil_map = getattr(stil, "map", None) or stil.applymap            # pandas 2.1+ 'map', eskisinde 'applymap'
-                stil = stil_map(lambda v: "" if (pd.isna(v) or v == 0) else (yesil if v > 0 else kirmizi),
-                                subset=["Bugün (%)", "K/Z (TL)", "K/Z (%)"])
-                stil = getattr(stil, "map", None) or stil.applymap
-                stil = stil(lambda v: yesil if str(v).startswith("▲") else (kirmizi if str(v).startswith("▼") else ""),
-                            subset=["Hisse"])
-                st.dataframe(stil, hide_index=True)
-                st.caption("▲ yeşil: hisse bugün bir önceki kapanışa göre yükseldi, ▼ kırmızı: düştü. Kâr (+) yeşil, zarar (−) kırmızı. "
-                           "Alış fiyatları: «lot @ fiyat»; alış maliyeti komisyon dahil toplam tutardır."
-                           + (" * Kısmi satış yapılmış: ağırlıklı ortalama yönteminde hangi alışın satıldığı belli olmadığından liste o dönemin tüm alışlarını gösterir."
-                              if any(str(r_).endswith("*") for r_ in df_pf["Alış fiyatları"]) else ""))
-                if any(s_["Fiyat kaynağı"] == "YOK" for s_ in satirlar):
-                    st.warning("Bazı hisselerde fiyat alınamadı (K/Z sıfır sayıldı, uyarı üretilmedi). Fiyatı elle girin.")
-
-                st.markdown("##### 🔔 Pozisyon uyarıları")
-                sira_k = {"CIK": 0, "BEKLE": 1, "KAR_AL": 2, "AZALT": 3, "ILAVE": 4, "TUT": 5, "VERI_YOK": 6}
-                gorun = {"CIK": st.error, "BEKLE": st.warning, "KAR_AL": st.warning, "AZALT": st.warning, "ILAVE": st.success}
-                for k_, q in sorted(kararlar, key=lambda x: sira_k.get(x[1]["karar"], 9)):
-                    ek = f" Önerilen stop: **{q['onerilen_stop']:.2f}**." if q["onerilen_stop"] else ""
-                    stop_ek = "" if q["karar"] in ("CIK", "BEKLE") else f" Stop: {q['stop']:.2f} ({q['stop_kaynak']})."
-                    gorun.get(q["karar"], st.info)(
-                        f"**{k_}** (%{q['kz_yuzde']:+.1f}, ağırlık %{q['agirlik']:.1f}): {q['etiket']}. {q['aciklama']}{ek}{stop_ek}"
-                        f"{q.get('mevsim', '')}")
-                st.caption("Uyarılar günlük kapanışa ve aynı kurallara (Bollinger + CCI + RSI, önceki 5 günün dibi) dayanır; gün içi sert "
-                           "hareketlerde canlı fiyatı elle girin. Kural tabanlıdır, kâr garantisi veya yatırım tavsiyesi değildir. "
-                           "Zarardaki pozisyona ekleme önerilmez.")
+                    st.markdown("##### 🔔 Pozisyon uyarıları")
+                    sira_k = {"CIK": 0, "BEKLE": 1, "KAR_AL": 2, "AZALT": 3, "ILAVE": 4, "TUT": 5, "VERI_YOK": 6}
+                    gorun = {"CIK": st.error, "BEKLE": st.warning, "KAR_AL": st.warning, "AZALT": st.warning, "ILAVE": st.success}
+                    for k_, q in sorted(kararlar, key=lambda x: sira_k.get(x[1]["karar"], 9)):
+                        ek = f" Önerilen stop: **{q['onerilen_stop']:.2f}**." if q["onerilen_stop"] else ""
+                        stop_ek = "" if q["karar"] in ("CIK", "BEKLE") else f" Stop: {q['stop']:.2f} ({q['stop_kaynak']})."
+                        gorun.get(q["karar"], st.info)(
+                            f"**{k_}** (%{q['kz_yuzde']:+.1f}, ağırlık %{q['agirlik']:.1f}): {q['etiket']}. {q['aciklama']}{ek}{stop_ek}"
+                            f"{q.get('mevsim', '')}")
+                    st.caption("Uyarılar günlük kapanışa ve aynı kurallara (Bollinger + CCI + RSI, önceki 5 günün dibi) dayanır; gün içi sert "
+                               "hareketlerde canlı fiyatı elle girin. Kural tabanlıdır, kâr garantisi veya yatırım tavsiyesi değildir. "
+                               "Zarardaki pozisyona ekleme önerilmez.")
+            except Exception as e_:
+                st.error(f"Portföy tablo/uyarı hatası: {e_}")
 
                 with st.expander("🎯 Stop / hedef güncelle"):
                     with st.form("pf_stophedef"):
