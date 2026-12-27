@@ -1566,15 +1566,17 @@ def pozisyon_karari(df, lot, ort, fiyat, kasa, tek_hisse_yuzde, max_kayip_tl,
 
 def portfoy_yukle(yol):
     """portfoy.json'u okur. Dosya yoksa boş portföy; bozuksa HATA FIRLATIR (üzerine yazıp veri kaybetmemek için)."""
-    try:
-        with open(yol, encoding="utf-8") as f:
-            v = json.load(f)
-    except FileNotFoundError:
+    if not os.path.exists(yol):
         try:
             import streamlit as st
             v = json.loads(st.secrets["PORTFOY_JSON"])
         except Exception:
             return {"islemler": [], "hedefler": {}}
+    try:
+        with open(yol, encoding="utf-8") as f:
+            v = json.load(f)
+    except FileNotFoundError:
+        return {"islemler": [], "hedefler": {}}
     if not isinstance(v, dict) or not isinstance(v.get("islemler", []), list):
         raise ValueError("beklenmeyen dosya yapısı")
     v.setdefault("islemler", [])
