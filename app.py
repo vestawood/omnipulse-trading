@@ -1247,7 +1247,7 @@ if tab_nav == "🚀 Canlı Plan":
 
     # ================================================================== PORTFÖY
 if tab_nav == "💼 Portföy":
-        st.subheader("💼 Portföy: maliyet, kâr/zarar ve pozisyon uyarıları")
+        st.subheader("💼 PORTFÖY HİSSE DAĞILIMI")
         bugun_tr = (datetime.now(timezone.utc) + timedelta(hours=3)).date()
 
         # portfoy.json'u yükle; yoksa Streamlit secrets'tan ("PORTFOY_JSON" anahtarı) yüklemeyi dener
