@@ -51,13 +51,17 @@ def _fetch_or_create_profile(sb, user, full_name: Optional[str] = None) -> Optio
     """Kullanıcı profilini Supabase’ten çeker veya yeni oluşturur."""
     uid = user.id
     email = user.email or ""
-    plan = "admin" if email == st.secrets.get("ADMIN_EMAIL", "") else "free"
+    admin_email = st.secrets.get("ADMIN_EMAIL", "")
+    is_admin = email.lower() == admin_email.lower()
+    plan = "admin" if is_admin else "free"
 
+    # 1. Fetch existing profile using .execute() and inspect res.data as a list
     try:
         resp = sb.table("user_profiles").select("*").eq("id", uid).execute()
-        if resp.data:
-            profile = resp.data[0]
-            if email == st.secrets.get("ADMIN_EMAIL", "") and profile.get("plan") != "admin":
+        rows = resp.data or []
+        if rows:
+            profile = rows[0]
+            if is_admin and profile.get("plan") != "admin":
                 sb.table("user_profiles").update({"plan": "admin"}).eq("id", uid).execute()
                 profile["plan"] = "admin"
             return {
@@ -68,8 +72,12 @@ def _fetch_or_create_profile(sb, user, full_name: Optional[str] = None) -> Optio
                 "is_active": profile.get("is_active", True),
             }
     except Exception as e:
-        raise
+        if not is_admin:
+            st.error(str(e))
+            return None
+        # Admin: fall through to insert / in-memory fallback instead of blocking login
 
+    # 2. No row exists — insert it
     try:
         sb.table("user_profiles").insert({
             "id": uid,
@@ -80,7 +88,11 @@ def _fetch_or_create_profile(sb, user, full_name: Optional[str] = None) -> Optio
         }).execute()
         return {"id": uid, "email": email, "full_name": full_name or "", "plan": plan, "is_active": True}
     except Exception as e:
-        raise
+        # Admin login fallback: never block admin login even if DB is unavailable
+        if is_admin:
+            return {"id": uid, "email": email, "plan": "admin", "is_active": True}
+        st.error(str(e))
+        return None
 
 
 def require_auth() -> Optional[Dict[str, Any]]:
