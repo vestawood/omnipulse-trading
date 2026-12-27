@@ -948,6 +948,12 @@ tab_admin = _tabs[5] if len(_tabs) > 5 else None
 
 # ===================================================================== PLAN
 with tab_plan:
+    _u_plan = ((st.session_state.get("auth_user") or {}).get("plan") or "free").lower()
+    if _u_plan not in ("pro", "admin"):
+        st.warning("🔒 **Bu bölüm (Canlı Plan, Grafikler ve Algoritmik Taramalar) yalnızca onaylı PRO üyelere açıktır.**")
+        st.info("Hesabınız şu an **Ücretsiz (FREE)** plandadır. Sadece **💼 Portföy** ve **📋 İzleme Listesi** sekmelerini kullanabilirsiniz. PRO erişimi için yönetici onayı gereklidir.")
+        auth_db.render_spk_footer()
+        st.stop()
     # --- Permanent mobile-friendly stock selector (at top) ---
     _hisse_idx = 0
     if st.session_state.get("secili_hisse") in st.session_state.hisse_listesi:
