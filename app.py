@@ -21,7 +21,7 @@ import yfinance as yf
 
 import analiz as A
 
-st.set_page_config(page_title="OmniPulse Trading", page_icon="logo.png", layout="wide")
+st.set_page_config(page_title="OmniPulse Trading", page_icon="logo.jpeg", layout="wide")
 
 st.markdown(
     """
