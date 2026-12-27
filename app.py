@@ -936,22 +936,19 @@ if df5.empty or len(A.seans_filtrele(df5)) < 200:
     st.error(f"{secili_hisse} için yeterli 5 dakikalık veri alınamadı (Yahoo erişimi veya sembol).")
     st.stop()
 
-_tab_labels = ["🚀 Canlı Plan", "💼 Portföy", "🔍 Tarayıcı"]
+_tab_labels = ["🚀 Canlı Plan", "💼 Portföy", "📋 İzleme Listesi", "🔍 Tarayıcı"]
 if plan in ("pro", "admin"):
     _tab_labels.append("🎯 v3 Tarama")
 if plan == "admin":
     _tab_labels.append("👑 Admin")
 _tabs = st.tabs(_tab_labels)
-tab_plan, tab_portfoy, tab_tarama = _tabs[0], _tabs[1], _tabs[2]
-tab_v3 = _tabs[3] if len(_tabs) > 3 else None
-tab_admin = _tabs[4] if len(_tabs) > 4 else None
+tab_plan, tab_portfoy, tab_izleme, tab_tarama = _tabs[0], _tabs[1], _tabs[2], _tabs[3]
+tab_v3 = _tabs[4] if len(_tabs) > 4 else None
+tab_admin = _tabs[5] if len(_tabs) > 5 else None
 
 # ===================================================================== PLAN
 with tab_plan:
-    st.title(f"📊 {secili_hisse}: Açılış Aralığı (ORB) Kırılım Paneli")
-    st.caption(f"Sürüm v{APP_SURUM}")
-
-    # --- Mobile-friendly stock selector (only inside Canlı Plan tab) ---
+    # --- Permanent mobile-friendly stock selector (at top) ---
     _hisse_idx = 0
     if st.session_state.get("secili_hisse") in st.session_state.hisse_listesi:
         _hisse_idx = st.session_state.hisse_listesi.index(st.session_state["secili_hisse"])
@@ -962,6 +959,9 @@ with tab_plan:
         key="secili_hisse_mobile",
         on_change=lambda: st.session_state.update(secili_hisse=st.session_state["secili_hisse_mobile"]),
     )
+
+    st.title(f"📊 {secili_hisse}: Açılış Aralığı (ORB) Kırılım Paneli")
+    st.caption(f"Sürüm v{APP_SURUM}")
 
     or_bilgi = A.bugun_or(df5)
     son_fiyat = round(float(df5["Close"].iloc[-1]), 2)
@@ -1191,6 +1191,66 @@ with tab_plan:
         st.caption("Yahoo'nun BIST temel verileri eksik, gecikmeli veya TMS 29 yüzünden çarpık olabilir. Tek çeyreğe değil "
                    "çeyreklik eğilime ve nakit akışına bakın; çarpanları sektör ve kendi geçmişiyle kıyaslayın. "
                    "Karar öncesi KAP (bilanço, dipnot, özel durum açıklamaları) ile teyit edin.")
+
+# ===================================================================== İZLEME LİSTESİ
+with tab_izleme:
+    st.title("📋 İzleme Listesi")
+    st.caption("İzleme listenizdeki hisseleri yönetin. Değişiklikler hisseler.txt dosyasına kalıcı olarak kaydedilir.")
+
+    mevcut = list(st.session_state.hisse_listesi)
+
+    # --- Mevcut hisseleri görüntüle ve çıkar ---
+    st.subheader("📌 İzleniyor")
+    if mevcut:
+        for kod in mevcut:
+            c1, c2 = st.columns([5, 1])
+            c1.write(kod)
+            if c2.button("❌ Çıkar", key=f"izle_cikar_{kod}", use_container_width=True):
+                st.session_state.hisse_listesi = [k for k in st.session_state.hisse_listesi if k != kod]
+                try:
+                    A.liste_kaydet(HISSELER_YOLU, st.session_state.hisse_listesi)
+                    st.success(f"{kod} listeden çıkarıldı.")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Kaydetme hatası: {e}")
+    else:
+        st.info("İzleme listeniz şu anda boş.")
+
+    st.markdown("---")
+
+    # --- Yeni hisse ekle ---
+    st.subheader("➕ Hisse Ekle")
+    yeni_kod = st.text_input("BIST Ticker (örn. GARAN.IS)", key="izle_yeni_kod", placeholder="GARAN.IS")
+    if st.button("Ekle", key="izle_ekle_btn", use_container_width=True):
+        kod = (yeni_kod or "").strip().upper()
+        if not kod:
+            st.error("Lütfen geçerli bir ticker girin.")
+        elif kod in st.session_state.hisse_listesi:
+            st.warning(f"{kod} zaten listede.")
+        else:
+            st.session_state.hisse_listesi = st.session_state.hisse_listesi + [kod]
+            try:
+                A.liste_kaydet(HISSELER_YOLU, st.session_state.hisse_listesi)
+                st.success(f"{kod} eklendi.")
+                st.rerun()
+            except Exception as e:
+                st.error(f"Kaydetme hatası: {e}")
+
+    st.markdown("---")
+
+    # --- Seçili hisseyi Canlı Plana aç ---
+    st.subheader("🚀 Canlı Plana Aç")
+    acilacak = st.selectbox(
+        "Bir hisse seçin",
+        mevcut if mevcut else ["(boş)"],
+        key="izle_ac_sec",
+    )
+    if acilacak and acilacak != "(boş)" and st.button(
+        "🎯 Bu hisseyi Canlı Plana aç", key="izle_ac_btn", use_container_width=True
+    ):
+        st.session_state["secili_hisse"] = acilacak
+        st.session_state["secili_hisse_mobile"] = acilacak
+        st.success(f"{acilacak} Canlı Plan için seçildi. '🚀 Canlı Plan' sekmesini açın.")
 
 # ================================================================== PORTFÖY
 with tab_portfoy:
