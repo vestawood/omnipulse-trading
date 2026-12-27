@@ -1396,14 +1396,37 @@ if tab_nav == "💼 Portföy":
 
             satirlar, kararlar = [], []
             top_maliyet = top_deger = 0.0
+
+            # kasa sıfırsa bölme hatası önle
+            kasa_g = max(float(kasa), 1.0)
+
+            # --- güvenli veri çekme (timeout ile, donmayı engeller) ---
+            def veri_cek_safe(sembol, period, interval, timeout_s=10.0):
+                """Yahoo verisini kısa timeout ile çeker; donma riskini önler."""
+                from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+
+                def _fetch():
+                    return veri_cek(sembol, period, interval)
+
+                with ThreadPoolExecutor(max_workers=1) as ex:
+                    fut = ex.submit(_fetch)
+                    try:
+                        return fut.result(timeout=timeout_s)
+                    except FuturesTimeoutError:
+                        return pd.DataFrame()
+                    except Exception:
+                        return pd.DataFrame()
+
             try:
-                xu_endeks = veri_cek("XU100", "2y", "1d")
+                xu_endeks = veri_cek_safe("XU100", "2y", "1d")
             except Exception:
                 xu_endeks = None
+
             for k_, v_ in acik.items():
-                ort = v_["maliyet"] / v_["lot"]
+                lot_ = max(int(v_["lot"]), 1)  # sıfıra bölme koruması
+                ort = v_["maliyet"] / lot_
                 try:
-                    dk = veri_cek(k_, "2y", "1d")
+                    dk = veri_cek_safe(k_, "2y", "1d")
                 except Exception:
                     dk = pd.DataFrame()
                 yahoo_f = float(dk["Close"].iloc[-1]) if not dk.empty else None
@@ -1438,13 +1461,13 @@ if tab_nav == "💼 Portföy":
                                  "Fiyat kaynağı": "elle" if k_ in elle else ("Yahoo" if yahoo_f else "YOK"),
                                  "Değer (TL)": round(deger, 2), "K/Z (TL)": round(kz_tl, 2),
                                  "K/Z (%)": round(kz_tl / v_["maliyet"] * 100, 1),
-                                 "Ağırlık (%)": round(deger / kasa * 100, 1),
+                                 "Ağırlık (%)": round(deger / kasa_g * 100, 1),
                                  "Günlük stop": q["stop"] if q else None, "Uyarı": q["etiket"] if q else "veri yok"})
 
             gerceklesen = sum(v_["gerceklesen"] for v_ in poz.values())
             gerceklesmemis = top_deger * (1 - cik_kom) - top_maliyet if acik else 0.0
             m1, m2, m3, m4, m5 = st.columns(5)
-            m1.metric("Yatırımdaki maliyet", f"{tr_s(top_maliyet, 0)} TL", f"kasanın %{top_maliyet / kasa * 100:.0f}'i", delta_color="off")
+            m1.metric("Yatırımdaki maliyet", f"{tr_s(top_maliyet, 0)} TL", f"kasanın %{top_maliyet / kasa_g * 100:.0f}'i", delta_color="off")
             m2.metric("Güncel değer", f"{tr_s(top_deger, 0)} TL")
             m3.metric("Gerçekleşmemiş K/Z", f"{tr_s(gerceklesmemis, 0)} TL",
                       f"{gerceklesmemis / top_maliyet * 100:+.1f}%" if top_maliyet else None)
@@ -1452,7 +1475,7 @@ if tab_nav == "💼 Portföy":
             m5.metric("Toplam K/Z", f"{tr_s(gerceklesen + gerceklesmemis, 0)} TL")
             st.caption(f"Gerçekleşmemiş K/Z, olası çıkış maliyeti (%{maliyet_yuzde:.2f}) düşülerek hesaplanır. Ağırlık, kenar çubuktaki "
                        f"'Toplam Kasanız' ({tr_s(kasa, 0)} TL) üzerinden alınır. Maliyet: ağırlıklı ortalama, alış komisyonu dahil.")
-            if top_maliyet > kasa:
+            if top_maliyet > kasa_g:
                 st.warning("Portföy maliyeti kenar çubuktaki kasayı aşıyor: 'Toplam Kasanız' değerini güncelleyin, yoksa ağırlıklar yanlış çıkar.")
 
             if satirlar:
@@ -1513,6 +1536,10 @@ if tab_nav == "💼 Portföy":
                                         hedefler[sh_kod]["hedef"] = hv
                                 pf_kaydet()
                                 st.success("Güncellendi. Sonraki yenilemede uyarılara yansır.")
+
+            else:
+                if islemler:
+                    st.info("📭 Açık pozisyon yok. Tüm işlemler kapanmış; aşağıda 'Hisse bazında özet' bölümünden geçmiş K/Z'nizi görebilirsiniz.")
 
             # ------------------------------------------------------ geçmiş ve silme
             # ------------------------------------------------ hisse bazında özet ve kartlar
