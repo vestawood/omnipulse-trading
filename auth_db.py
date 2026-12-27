@@ -72,8 +72,8 @@ def _fetch_or_create_profile(sb, user, full_name: Optional[str] = None) -> Optio
                 "is_active": profile.get("is_active", True),
             }
     except Exception as e:
+        st.error(str(e))
         if not is_admin:
-            st.error(str(e))
             return None
         # Admin: fall through to insert / in-memory fallback instead of blocking login
 
@@ -88,10 +88,10 @@ def _fetch_or_create_profile(sb, user, full_name: Optional[str] = None) -> Optio
         }).execute()
         return {"id": uid, "email": email, "full_name": full_name or "", "plan": plan, "is_active": True}
     except Exception as e:
+        st.error(str(e))
         # Admin login fallback: never block admin login even if DB is unavailable
         if is_admin:
             return {"id": uid, "email": email, "plan": "admin", "is_active": True}
-        st.error(str(e))
         return None
 
 
