@@ -1166,19 +1166,13 @@ with tab_portfoy:
     _pf_hata = None
     try:
         pf = A.portfoy_yukle(PORTFOY_YOLU)
+    except FileNotFoundError:
+        try:
+            pf = json.loads(st.secrets["PORTFOY_JSON"])
+        except Exception:
+            pf = None
     except Exception as e_:
         _pf_hata = str(e_)
-
-    if pf is None:
-        try:
-            _secrets_pf = st.secrets.get("PORTFOY_JSON", None)
-            if _secrets_pf:
-                import json as _json
-                pf = _json.loads(_secrets_pf) if isinstance(_secrets_pf, str) else _secrets_pf
-                if pf:
-                    st.info("📥 Portföy Streamlit Secrets'tan yüklendi (portfoy.json bulunamadı). Değişiklikler yalnızca bu oturumda kalır.")
-        except Exception:
-            pass
 
     if pf is None:
         st.error(f"portfoy.json okunamadı ({_pf_hata}). Veri kaybetmemek için portföy kapalı tutuldu: dosyayı elle düzeltin "
