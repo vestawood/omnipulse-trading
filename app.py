@@ -38,6 +38,8 @@ st.markdown(
     }
     /* Hide Streamlit viewer badge & toolbar on mobile */
     [class^="viewerBadge_"], [data-testid="stToolbar"], #MainMenu { display: none !important; }
+    /* Keep sidebar toggle visible so stocks can be switched on mobile */
+    [data-testid="collapsedControl"] { visibility: visible !important; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -949,6 +951,19 @@ tab_plan, tab_portfoy, tab_tarama, tab_v3 = st.tabs(
 with tab_plan:
     st.title(f"📊 {secili_hisse}: Açılış Aralığı (ORB) Kırılım Paneli")
     st.caption(f"Sürüm v{APP_SURUM}")
+
+    # --- Mobile-friendly stock selector (only inside Canlı Plan tab) ---
+    _hisse_idx = 0
+    if st.session_state.get("secili_hisse") in st.session_state.hisse_listesi:
+        _hisse_idx = st.session_state.hisse_listesi.index(st.session_state["secili_hisse"])
+    st.selectbox(
+        "📌 Hisse Seçin",
+        st.session_state.hisse_listesi,
+        index=_hisse_idx,
+        key="secili_hisse_mobile",
+        on_change=lambda: st.session_state.update(secili_hisse=st.session_state["secili_hisse_mobile"]),
+    )
+
     or_bilgi = A.bugun_or(df5)
     son_fiyat = round(float(df5["Close"].iloc[-1]), 2)
     adim = A.fiyat_adimi(son_fiyat)
