@@ -21,6 +21,8 @@ import yfinance as yf
 
 import analiz as A
 
+import auth_db
+
 st.set_page_config(page_title="OmniPulse Trading", page_icon="logo.jpeg", layout="wide")
 
 st.markdown(
@@ -45,25 +47,9 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# --------------------------------------------------------------- şifre kilidi (yalnızca Streamlit Cloud'da)
-try:
-    _secrets_has_app_password = "APP_PASSWORD" in st.secrets
-except Exception:
-    _secrets_has_app_password = False
-
-if _secrets_has_app_password:
-    if "authenticated" not in st.session_state:
-        st.session_state["authenticated"] = False
-    if not st.session_state["authenticated"]:
-        st.title("🔐 Giriş")
-        pwd = st.text_input("Şifre girin:", type="password")
-        if st.button("Giriş yap"):
-            if pwd == st.secrets["APP_PASSWORD"]:
-                st.session_state["authenticated"] = True
-                st.rerun()
-            else:
-                st.error("Hatalı şifre.")
-        st.stop()
+# --------------------------------------------------------------- kimlik doğrulama (Supabase multi-user)
+_auth_user = auth_db.require_auth()
+plan = (_auth_user or {}).get("plan", "free")
 
 
 @st.cache_resource
@@ -880,6 +866,12 @@ with st.sidebar:
     secili_hisse = st.selectbox("Listeden Hisse Seçin:", st.session_state.hisse_listesi, key="secili_hisse")
     st.caption("Liste hisseler.txt dosyasına saklanır; Telegram uyarı programı (uyari.py) aynı listeyi izler.")
 
+    if _auth_user:
+        st.caption(f"👤 {_auth_user.get('email','')} · plan: {_auth_user.get('plan','free')}")
+        if st.button("🚪 Çıkış Yap / Logout", key="sidebar_logout_btn"):
+            st.session_state.pop("supabase_user", None)
+            st.rerun()
+
     st.markdown("---")
     st.header("💰 Kasa ve Risk")
     kasa = st.number_input("Toplam Kasanız (TL)", min_value=1000, value=100000, step=5000)
@@ -944,8 +936,15 @@ if df5.empty or len(A.seans_filtrele(df5)) < 200:
     st.error(f"{secili_hisse} için yeterli 5 dakikalık veri alınamadı (Yahoo erişimi veya sembol).")
     st.stop()
 
-tab_plan, tab_portfoy, tab_tarama, tab_v3 = st.tabs(
-    ["🚀 Canlı Plan", "💼 Portföy", "🔍 Tarayıcı", "🎯 v3 Tarama"])
+_tab_labels = ["🚀 Canlı Plan", "💼 Portföy", "🔍 Tarayıcı"]
+if plan in ("pro", "admin"):
+    _tab_labels.append("🎯 v3 Tarama")
+if plan == "admin":
+    _tab_labels.append("👑 Admin")
+_tabs = st.tabs(_tab_labels)
+tab_plan, tab_portfoy, tab_tarama = _tabs[0], _tabs[1], _tabs[2]
+tab_v3 = _tabs[3] if len(_tabs) > 3 else None
+tab_admin = _tabs[4] if len(_tabs) > 4 else None
 
 # ===================================================================== PLAN
 with tab_plan:
@@ -1199,7 +1198,17 @@ with tab_portfoy:
     bugun_tr = (datetime.now(timezone.utc) + timedelta(hours=3)).date()
     pf = None
     _pf_hata = None
-    if os.path.exists(PORTFOY_YOLU):
+
+    # Supabase kullanıcısıysa portföyü bulutta yükle
+    if _auth_user:
+        pf = auth_db.load_user_portfolio(_auth_user["id"])
+        if pf is None and os.path.exists(PORTFOY_YOLU):
+            try:
+                pf = A.portfoy_yukle(PORTFOY_YOLU)
+                auth_db.save_user_portfolio(_auth_user["id"], pf)
+            except Exception as e_:
+                _pf_hata = str(e_)
+    elif os.path.exists(PORTFOY_YOLU):
         try:
             pf = A.portfoy_yukle(PORTFOY_YOLU)
         except Exception as e_:
@@ -1218,7 +1227,10 @@ with tab_portfoy:
         islemler, hedefler = pf["islemler"], pf["hedefler"]
 
         def pf_kaydet():
-            A.portfoy_kaydet(PORTFOY_YOLU, {"islemler": islemler, "hedefler": hedefler})
+            payload = {"islemler": islemler, "hedefler": hedefler}
+            A.portfoy_kaydet(PORTFOY_YOLU, payload)
+            if _auth_user:
+                auth_db.save_user_portfolio(_auth_user["id"], payload)
 
         # ------------------------------------------------------------ işlem ekle
         with st.expander("➕ İşlem ekle (alış / satış)", expanded=not islemler):
@@ -1752,157 +1764,164 @@ with tab_tarama:
 
 
 # ===================================================================== v3 TARAMA
-with tab_v3:
-    st.subheader("🎯 Strateji v3 — Günlük BIST 100 Tarama (Alert-First)")
-    st.caption("Kural: XU100 EMA50 üstünde (2 günlük histerez) AND close > EMA50 AND EMA12 > EMA50 AND 40 ≤ RSI ≤ 75 AND RVOL ≥ 1.2. "
-               "Stop = Giriş − 1,5 × ATR14. Çıkış: +2R'de %50 satıp stop maliyete çekilir, kalan %50 EMA25 izlenir (20 gün zaman durumu). "
-               "Tarama yalnızca AL adayı bulur; portfoy.json'a yazılmaz. Giriş kararı sizde, Fiba terminalinde manuel yapılır.")
-
-    import uyari as UYARI
-
-    col1, col2 = st.columns([3, 1])
-    taranacak_v3 = col1.multiselect("Taranacak Hisseler:", A.EVREN, default=A.EVREN, key="v3_taranacaklar")
-    sadece_sinyal_v3 = col2.checkbox("Sadece sinyal olanlar", value=True, key="v3_sadece_sinyal")
-
-    if st.button("🚀 v3 Tarama Başlat (BIST 100)", type="primary", key="v3_tara_btn"):
-        if not taranacak_v3:
-            st.warning("En az bir hisse seçin.")
-        else:
-            try:
-                from analiz import gunluk_sinyal_v3, xu100_regime_ok, _align_xu100
-            except Exception as e_:
-                st.error(f"v3 analiz fonksiyonları yüklenemedi: {e_}")
-                st.stop()
-
-            xu100_df, _ = UYARI.gunluk_veri("XU100", taze=True)
-            xu_ok_series = None
-            if xu100_df is not None and not xu100_df.empty:
-                xu_ok_series = xu100_regime_ok(xu100_df)
-
-            ayar = {"kasa": kasa, "risk_yuzde": risk_yuzde, "tek_hisse_yuzde": tek_hisse_yuzde,
-                    "maliyet_yuzde": maliyet_yuzde}
-            carpan = risk_carpani
-
-            sinyaller_v3 = []
-            veri_yok_v3 = []
-            bar_v3 = st.progress(0)
-            yazi_v3 = st.empty()
-
-            for idx, kod in enumerate(taranacak_v3, 1):
-                yazi_v3.text(f"Taranıyor ({idx}/{len(taranacak_v3)}): {kod}")
-                bar_v3.progress(idx / len(taranacak_v3))
-
-                df_v, sebep_v = UYARI.gunluk_veri(kod, taze=True)
-                if df_v is None:
-                    veri_yok_v3.append((kod, sebep_v))
-                    continue
-
-                xu_ok_bool = False
-                if xu_ok_series is not None:
-                    xu_ok_arr = _align_xu100(xu_ok_series, df_v.index)
-                    xu_ok_bool = bool(xu_ok_arr[-1]) if len(xu_ok_arr) > 0 else False
-
-                sinyal = gunluk_sinyal_v3(df_v, xu_ok_bool)
-                if sinyal is None:
-                    continue
-
-                entry = sinyal["entry"]
-                risk = sinyal["risk"]
-                atr_val = sinyal["atr"]
-                stop = sinyal["stop"]
-
-                max_risk_tl = kasa * float(ayar["risk_yuzde"]) / 100 * carpan
-                maliyet_l = float(ayar["maliyet_yuzde"]) / 100
-                lot = int(max(0, min(max_risk_tl // (risk * (1 + maliyet_l)), kasa // entry)))
-                if lot <= 0:
-                    lot = 1
-
-                risk_tl = lot * risk
-                tutar = lot * entry
-
-                sinyaller_v3.append({
-                    "kod": kod,
-                    "entry": entry,
-                    "stop": stop,
-                    "risk": risk,
-                    "atr": atr_val,
-                    "rsi": sinyal["rsi"],
-                    "rvol": sinyal["rvol"],
-                    "lot": lot,
-                    "risk_tl": round(risk_tl, 2),
-                    "tutar": round(tutar, 2),
-                })
-
-            bar_v3.empty()
-            yazi_v3.empty()
-
-            if sinyaller_v3:
-                st.success(f"✅ {len(sinyaller_v3)} v3 AL adayı bulundu ({len(taranacak_v3)} hisse tarandı).")
-                st.markdown("### 🟢 v3 AL Adayları")
-                satir_v3 = []
-                for s_ in sinyaller_v3:
-                    satir_v3.append({
-                        "Hisse": s_["kod"],
-                        "Giriş (TL)": f"{s_['entry']:.2f}",
-                        "Stop (TL)": f"{s_['stop']:.2f}",
-                        "Lot": s_["lot"],
-                        "Risk (TL)": f"{s_['risk_tl']:.0f}",
-                        "Tutar (TL)": f"{s_['tutar']:.0f}",
-                        "RSI": f"{s_['rsi']:.0f}",
-                        "RVOL": f"{s_['rvol']:.2f}",
-                        "ATR": f"{s_['atr']:.2f}",
-                    })
-                st.dataframe(pd.DataFrame(satir_v3), hide_index=True)
-                st.caption("⚠️ Bu bir otomatik giriş değildir. Portföye eklemek için FibaBanka terminalinde manuel alış yapın, "
-                           "sonra aşağıdaki 'v3 Pozisyon Kaydı' bölümünden portfoy.json'a ekleyin.")
+if tab_v3 is not None:
+    with tab_v3:
+        st.subheader("🎯 Strateji v3 — Günlük BIST 100 Tarama (Alert-First)")
+        st.caption("Kural: XU100 EMA50 üstünde (2 günlük histerez) AND close > EMA50 AND EMA12 > EMA50 AND 40 ≤ RSI ≤ 75 AND RVOL ≥ 1.2. "
+                   "Stop = Giriş − 1,5 × ATR14. Çıkış: +2R'de %50 satıp stop maliyete çekilir, kalan %50 EMA25 izlenir (20 gün zaman durumu). "
+                   "Tarama yalnızca AL adayı bulur; portfoy.json'a yazılmaz. Giriş kararı sizde, Fiba terminalinde manuel yapılır.")
+    
+        import uyari as UYARI
+    
+        col1, col2 = st.columns([3, 1])
+        taranacak_v3 = col1.multiselect("Taranacak Hisseler:", A.EVREN, default=A.EVREN, key="v3_taranacaklar")
+        sadece_sinyal_v3 = col2.checkbox("Sadece sinyal olanlar", value=True, key="v3_sadece_sinyal")
+    
+        if st.button("🚀 v3 Tarama Başlat (BIST 100)", type="primary", key="v3_tara_btn"):
+            if not taranacak_v3:
+                st.warning("En az bir hisse seçin.")
             else:
-                st.info("🟡 v3 AL sinyali bulunamadı. Filtreler: close > EMA50, EMA12 > EMA50, 40 ≤ RSI ≤ 75, RVOL ≥ 1.2, XU100 > EMA50 (2 gün).")
-
-            if veri_yok_v3:
-                st.warning("⚠️ Veri alınamayan: " + ", ".join(k for k, _ in veri_yok_v3[:10]))
-                if len(veri_yok_v3) > 10:
-                    st.caption(f"... (+{len(veri_yok_v3) - 10}) daha")
-
-    st.markdown("---")
-    st.subheader("📥 v3 Pozisyon Kaydı (Fiba'da alış yaptıktan sonra buraya ekleyin)")
-    st.caption("Kaydedilen v3 pozisyonları, uyari.py'deki 'v3_pozisyon_kontrol' tarafından izlenir: +2R kısmi çıkış, "
-               "maliyet stopu ve EMA25 izleme uyarıları Telegram'a gönderilir.")
-
-    try:
-        pf_v3 = A.portfoy_yukle(PORTFOY_YOLU)
-        islemler_v3 = pf_v3.get("islemler", [])
-        poz_v3, _, _ = A.portfoy_hesapla(islemler_v3)
-        acik_v3 = {k_: v_ for k_, v_ in poz_v3.items() if v_["lot"] > 0}
-
-        v3_acik = []
-        for k_, v_ in acik_v3.items():
-            for t_ in sorted([x for x in islemler_v3 if x["kod"] == k_], key=lambda x: (str(x["tarih"]), int(x["id"]))):
-                if t_["yon"] == "AL" and t_.get("strategy") == "v3":
-                    v3_acik.append((k_, v_, t_))
-                    break
-
-        if v3_acik:
-            st.markdown("#### Mevcut v3 Pozisyonları")
-            satir_v3_acik = []
-            for k_, v_, t_ in v3_acik:
-                satir_v3_acik.append({
-                    "Hisse": k_,
-                    "Lot": v_["lot"],
-                    "Giriş (TL)": round(t_["fiyat"], 2),
-                    "Stop (TL)": round(t_.get("stop", 0), 2),
-                    "ATR": round(t_.get("atr", 0), 2),
-                    "Risk (TL)": round(v_["lot"] * t_.get("risk", 0), 2),
-                    "Kısmi Çıkış": "Evet" if t_.get("partial_exited") else "Hayır",
-                    "Gün": t_.get("days_held", 0),
-                })
-            st.dataframe(pd.DataFrame(satir_v3_acik), hide_index=True)
-
-        # v3 pozisyon kontrolü (Telegram uyari)
+                try:
+                    from analiz import gunluk_sinyal_v3, xu100_regime_ok, _align_xu100
+                except Exception as e_:
+                    st.error(f"v3 analiz fonksiyonları yüklenemedi: {e_}")
+                    st.stop()
+    
+                xu100_df, _ = UYARI.gunluk_veri("XU100", taze=True)
+                xu_ok_series = None
+                if xu100_df is not None and not xu100_df.empty:
+                    xu_ok_series = xu100_regime_ok(xu100_df)
+    
+                ayar = {"kasa": kasa, "risk_yuzde": risk_yuzde, "tek_hisse_yuzde": tek_hisse_yuzde,
+                        "maliyet_yuzde": maliyet_yuzde}
+                carpan = risk_carpani
+    
+                sinyaller_v3 = []
+                veri_yok_v3 = []
+                bar_v3 = st.progress(0)
+                yazi_v3 = st.empty()
+    
+                for idx, kod in enumerate(taranacak_v3, 1):
+                    yazi_v3.text(f"Taranıyor ({idx}/{len(taranacak_v3)}): {kod}")
+                    bar_v3.progress(idx / len(taranacak_v3))
+    
+                    df_v, sebep_v = UYARI.gunluk_veri(kod, taze=True)
+                    if df_v is None:
+                        veri_yok_v3.append((kod, sebep_v))
+                        continue
+    
+                    xu_ok_bool = False
+                    if xu_ok_series is not None:
+                        xu_ok_arr = _align_xu100(xu_ok_series, df_v.index)
+                        xu_ok_bool = bool(xu_ok_arr[-1]) if len(xu_ok_arr) > 0 else False
+    
+                    sinyal = gunluk_sinyal_v3(df_v, xu_ok_bool)
+                    if sinyal is None:
+                        continue
+    
+                    entry = sinyal["entry"]
+                    risk = sinyal["risk"]
+                    atr_val = sinyal["atr"]
+                    stop = sinyal["stop"]
+    
+                    max_risk_tl = kasa * float(ayar["risk_yuzde"]) / 100 * carpan
+                    maliyet_l = float(ayar["maliyet_yuzde"]) / 100
+                    lot = int(max(0, min(max_risk_tl // (risk * (1 + maliyet_l)), kasa // entry)))
+                    if lot <= 0:
+                        lot = 1
+    
+                    risk_tl = lot * risk
+                    tutar = lot * entry
+    
+                    sinyaller_v3.append({
+                        "kod": kod,
+                        "entry": entry,
+                        "stop": stop,
+                        "risk": risk,
+                        "atr": atr_val,
+                        "rsi": sinyal["rsi"],
+                        "rvol": sinyal["rvol"],
+                        "lot": lot,
+                        "risk_tl": round(risk_tl, 2),
+                        "tutar": round(tutar, 2),
+                    })
+    
+                bar_v3.empty()
+                yazi_v3.empty()
+    
+                if sinyaller_v3:
+                    st.success(f"✅ {len(sinyaller_v3)} v3 AL adayı bulundu ({len(taranacak_v3)} hisse tarandı).")
+                    st.markdown("### 🟢 v3 AL Adayları")
+                    satir_v3 = []
+                    for s_ in sinyaller_v3:
+                        satir_v3.append({
+                            "Hisse": s_["kod"],
+                            "Giriş (TL)": f"{s_['entry']:.2f}",
+                            "Stop (TL)": f"{s_['stop']:.2f}",
+                            "Lot": s_["lot"],
+                            "Risk (TL)": f"{s_['risk_tl']:.0f}",
+                            "Tutar (TL)": f"{s_['tutar']:.0f}",
+                            "RSI": f"{s_['rsi']:.0f}",
+                            "RVOL": f"{s_['rvol']:.2f}",
+                            "ATR": f"{s_['atr']:.2f}",
+                        })
+                    st.dataframe(pd.DataFrame(satir_v3), hide_index=True)
+                    st.caption("⚠️ Bu bir otomatik giriş değildir. Portföye eklemek için FibaBanka terminalinde manuel alış yapın, "
+                               "sonra aşağıdaki 'v3 Pozisyon Kaydı' bölümünden portfoy.json'a ekleyin.")
+                else:
+                    st.info("🟡 v3 AL sinyali bulunamadı. Filtreler: close > EMA50, EMA12 > EMA50, 40 ≤ RSI ≤ 75, RVOL ≥ 1.2, XU100 > EMA50 (2 gün).")
+    
+                if veri_yok_v3:
+                    st.warning("⚠️ Veri alınamayan: " + ", ".join(k for k, _ in veri_yok_v3[:10]))
+                    if len(veri_yok_v3) > 10:
+                        st.caption(f"... (+{len(veri_yok_v3) - 10}) daha")
+    
+        st.markdown("---")
+        st.subheader("📥 v3 Pozisyon Kaydı (Fiba'da alış yaptıktan sonra buraya ekleyin)")
+        st.caption("Kaydedilen v3 pozisyonları, uyari.py'deki 'v3_pozisyon_kontrol' tarafından izlenir: +2R kısmi çıkış, "
+                   "maliyet stopu ve EMA25 izleme uyarıları Telegram'a gönderilir.")
+    
         try:
-            UYARI.v3_pozisyon_kontrol(ayar, tg=None, chat_id=None)
+            pf_v3 = A.portfoy_yukle(PORTFOY_YOLU)
+            islemler_v3 = pf_v3.get("islemler", [])
+            poz_v3, _, _ = A.portfoy_hesapla(islemler_v3)
+            acik_v3 = {k_: v_ for k_, v_ in poz_v3.items() if v_["lot"] > 0}
+    
+            v3_acik = []
+            for k_, v_ in acik_v3.items():
+                for t_ in sorted([x for x in islemler_v3 if x["kod"] == k_], key=lambda x: (str(x["tarih"]), int(x["id"]))):
+                    if t_["yon"] == "AL" and t_.get("strategy") == "v3":
+                        v3_acik.append((k_, v_, t_))
+                        break
+    
+            if v3_acik:
+                st.markdown("#### Mevcut v3 Pozisyonları")
+                satir_v3_acik = []
+                for k_, v_, t_ in v3_acik:
+                    satir_v3_acik.append({
+                        "Hisse": k_,
+                        "Lot": v_["lot"],
+                        "Giriş (TL)": round(t_["fiyat"], 2),
+                        "Stop (TL)": round(t_.get("stop", 0), 2),
+                        "ATR": round(t_.get("atr", 0), 2),
+                        "Risk (TL)": round(v_["lot"] * t_.get("risk", 0), 2),
+                        "Kısmi Çıkış": "Evet" if t_.get("partial_exited") else "Hayır",
+                        "Gün": t_.get("days_held", 0),
+                    })
+                st.dataframe(pd.DataFrame(satir_v3_acik), hide_index=True)
+    
+            # v3 pozisyon kontrolü (Telegram uyari)
+            try:
+                UYARI.v3_pozisyon_kontrol(ayar, tg=None, chat_id=None)
+            except Exception as e_:
+                st.caption(f"v3 pozisyon kontrolü: {e_}")
+    
         except Exception as e_:
-            st.caption(f"v3 pozisyon kontrolü: {e_}")
+            st.error(f"v3 portföy yüklenemedi: {e_}")
+    
 
-    except Exception as e_:
-        st.error(f"v3 portföy yüklenemedi: {e_}")
+if tab_admin is not None:
+    with tab_admin:
+        auth_db.render_admin_panel()
 
+auth_db.render_spk_footer()
