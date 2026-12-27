@@ -1016,7 +1016,7 @@ if tab_nav == "🚀 Canlı Plan":
         df5 = veri_cek(secili_hisse, "60d", "5m")
         if df5.empty or len(A.seans_filtrele(df5)) < 200:
             st.error(f"{secili_hisse} için yeterli 5 dakikalık veri alınamadı (Yahoo erişimi veya sembol).")
-            st.stop()
+            st.info("Diğer sekmeleri (Portföy, Tarayıcı, v3 Tarama) kullanmaya devam edebilirsiniz.")
 
         or_bilgi = A.bugun_or(df5)
         son_fiyat = round(float(df5["Close"].iloc[-1]), 2)
@@ -1354,11 +1354,16 @@ if tab_nav == "💼 Portföy":
                         if abs(fiyat_t / A.fiyat_adimi(fiyat_t) - round(fiyat_t / A.fiyat_adimi(fiyat_t))) > 1e-4:
                             st.warning(f"{fiyat_t:.2f} TL, fiyat adımına ({A.fiyat_adimi(fiyat_t):g} TL) uymuyor: kayıt doğru mu?")
 
-            poz, kapanan, hata_pf = A.portfoy_hesapla(islemler)
-            for h_ in hata_pf:
-                st.error(h_)
-            acik = {k_: v_ for k_, v_ in poz.items() if v_["lot"] > 0}
-            cik_kom = maliyet_yuzde / 100
+            try:
+                poz, kapanan, hata_pf = A.portfoy_hesapla(islemler)
+                for h_ in hata_pf:
+                    st.error(h_)
+                acik = {k_: v_ for k_, v_ in poz.items() if v_["lot"] > 0}
+                cik_kom = maliyet_yuzde / 100
+            except Exception as e_:
+                st.error(f"Portföy hesaplama hatası: {e_}")
+                acik = {}
+                cik_kom = 0.0
 
             if not islemler:
                 st.info("Henüz işlem yok. Yukarıdan ilk alışınızı ekleyin; ortalama maliyet, kâr/zarar ve uyarılar otomatik hesaplanır. "
