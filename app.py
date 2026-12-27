@@ -36,6 +36,8 @@ st.markdown(
     @media (max-width: 640px) {
         .block-container {padding-left: 0.75rem; padding-right: 0.75rem;}
     }
+    /* Hide Streamlit viewer badge & toolbar on mobile */
+    [class^="viewerBadge_"], [data-testid="stToolbar"], #MainMenu { display: none !important; }
     </style>
     """,
     unsafe_allow_html=True,
