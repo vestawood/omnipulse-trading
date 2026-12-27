@@ -987,8 +987,8 @@ if df5.empty or len(A.seans_filtrele(df5)) < 200:
     st.error(f"{secili_hisse} için yeterli 5 dakikalık veri alınamadı (Yahoo erişimi veya sembol).")
     st.stop()
 
-tab_plan, tab_portfoy, tab_grafik, tab_tarama, tab_arastirma, tab_v3 = st.tabs(
-    ["🚀 Canlı Plan", "💼 Portföy", "🕯️ Grafik", "🔍 Tarayıcı", "🔬 Araştırma", "🎯 v3 Tarama"])
+tab_plan, tab_portfoy, tab_tarama, tab_v3 = st.tabs(
+    ["🚀 Canlı Plan", "💼 Portföy", "🔍 Tarayıcı", "🎯 v3 Tarama"])
 
 # ===================================================================== PLAN
 with tab_plan:
@@ -1698,23 +1698,6 @@ with tab_portfoy:
                 st.download_button("⬇️ İşlemleri CSV indir", gecmis.to_csv(index=False).encode("utf-8-sig"),
                                    "portfoy_islemler.csv", "text/csv")
 
-# ===================================================================== GRAFİK
-with tab_grafik:
-    zs = st.radio("Zaman dilimi:", ["Günlük", "4 Saatlik", "1 Saatlik", "15 Dakikalık", "5 Dakikalık"],
-                  horizontal=True, key="tam_periyot")
-    pm = {"Günlük": ("1y", "1d"), "4 Saatlik": ("6mo", "4h"), "1 Saatlik": ("3mo", "1h"),
-          "15 Dakikalık": ("10d", "15m"), "5 Dakikalık": ("5d", "5m")}
-    p, i = pm[zs]
-    if i == "1d":                                   # v1.22: günlük grafikte veri süresi seçilebilir (1/2/3 yıl)
-        p = {"6 ay": "6mo", "1 yıl": "1y", "2 yıl": "2y", "3 yıl": "3y"}[st.radio("Günlük veri süresi:", ["6 ay", "1 yıl", "2 yıl", "3 yıl"], index=0,
-                                                                   horizontal=True, key="tam_gun_sure")]
-    df_tam = veri_cek(secili_hisse, p, i)
-    if not df_tam.empty:
-        plan_grafik_ciz(df_tam, giris, stop, hedef, or_high, or_low,
-                        vwap_goster=i in ("5m", "15m", "1h"),
-                        gorunen_bar=100 if i == "5m" else 60,
-                        canli=canli_fiyat, canli_ts=canli_ts)
-
 # ==================================================================== TARAYICI
 with tab_tarama:
     st.subheader("🔍 Tarayıcı: günlük bağlam (Bollinger + CCI + RSI) ve gün içi ORB zamanlaması")
@@ -1808,150 +1791,6 @@ with tab_tarama:
                     st.info("Kural geçmişte işlem üretmedi.")
                 st.caption("Gün içi ORB sütunu sadece zamanlamadır. 'AL' varken ORB tavan üstüyse giriş zamanı uygun; "
                            "ORB taban altıysa günlük AL'a rağmen gün içi zayıflık var, tetiği bekleyin.")
-
-# =================================================================== ARAŞTIRMA
-with tab_arastirma:
-    col_ar1, col_ar2 = st.columns([3, 1])
-    secili_hisse_ar = col_ar1.selectbox("📋 Hisse Seçin:", st.session_state.hisse_listesi, key="secili_hisse_ar")
-    yeni_hisse_ar = col_ar2.text_input("Hisse kodu (örn. THYAO):", key="yeni_hisse_ar", placeholder="Kod yazın...")
-    if yeni_hisse_ar:
-        temiz = A.kod_temizle(yeni_hisse_ar)
-        if temiz is None:
-            st.warning("Geçersiz kod.")
-        elif temiz not in st.session_state.hisse_listesi:
-            st.session_state.hisse_listesi.insert(0, temiz)
-            try:
-                A.liste_kaydet(HISSELER_YOLU, st.session_state.hisse_listesi)
-            except OSError as e_:
-                st.warning(f"hisseler.txt yazılamadı ({e_}); liste yalnızca bu oturumda geçerli.")
-            secili_hisse_ar = temiz
-            st.rerun()
-        elif temiz is not None:
-            secili_hisse_ar = temiz
-            st.rerun()
-    st.subheader(f"🔬 {secili_hisse_ar}: gösterge uyumu ve mevsimsellik (alınabilen tüm geçmiş, günlük)")
-    st.caption("Soru 1: Bu hissede Bollinger alt bant, RSI ve CCI dönüşleri geçmişte gerçekten işe yaramış mı? "
-               "Soru 2: Bu hisse belirli aylarda sistematik olarak yükseliyor mu? "
-               "'Fazla' = kuralın getirisi − hissenin her gün alınsaymış ortalaması; yani hissenin kendi yükselişi sayılmaz. "
-               "Geçmiş, gelecek değildir.")
-    try:
-        ar = arastirma_al(secili_hisse)
-    except Exception as e_:
-        ar, hata_ar = None, str(e_)
-    else:
-        hata_ar = ""
-    if not ar or ar["g"] is None:
-        st.info("Günlük geçmiş veri alınamadı ya da 3 yıldan kısa" + (f" ({hata_ar})" if hata_ar else "") + ". "
-                "Yeni halka arz edilmiş hisselerde sınama yapılamaz.")
-    else:
-        goz = ar["goz"]
-        st.caption(f"📡 Veri kaynağı: {ar['kaynak']}.")
-        if ar.get("isy_hata"):
-            st.warning(f"İş Yatırım'dan alınamadı, Yahoo kullanıldı. Sebep: {ar['isy_hata']}")
-        if str(ar["kaynak"]).startswith("İş Yatırım"):
-            st.caption("İş Yatırım sayfası açılış fiyatı vermez: açılış, önceki kapanış kabul edildi (sinyal günü kapanışından alındığı varsayılır). "
-                       "Fiyatın bölünme/bedelsiz için düzeltilmiş olup olmadığı doğrulanmadı; sıçrama uyarısına dikkat edin.")
-        st.markdown(f"##### 1) Gösterge kuralları: {goz['yil']:g} yıl, veri tarihi {ar['son']}")
-        st.caption("Olay: kapanışta kural tetiklenir → ertesi gün açılıştan al → 5/10/20 gün sonra kapanışta sat (tek yön maliyet düşülür; "
-                   "tekrarlayan sinyaller arası en az 5 gün). Eğitim/sınama: günlerin ilk %70'i / son %30'u "
-                   f"(sınama başlangıcı {goz['kesim_tarih']}). '✅ uyuyor' için: ≥12 işlem, t ≥ 2 ve sınama döneminde de pozitif fazla.")
-        st.dataframe(ar["g"].drop(columns=["_anahtar"]), hide_index=True)
-        if goz["en_iyi"]:
-            st.success(f"Bu hissede en tutarlı tek gösterge: **{goz['en_iyi_ad']}** (hem tüm dönemde hem sınama döneminde hissenin "
-                       f"kendi ortalamasının üstünde).")
-        else:
-            st.warning("Bu hissede tek bir gösterge, kanıt eşiğini (t ≥ 2 ve sınamada pozitif) geçemedi. Dönüş sinyallerini tek başına "
-                       "güven kaynağı yapmayın.")
-        dd_ = goz["durum"]["birlesim"]
-        st.info({"uyuyor": "Üçlü dip dönüşü (iğne + RSI + CCI) bu hissede geçmişte işe yaramış: Portföy sekmesi, teknik stop kırıldığında "
-                           "dönüş teyidi için bekler.",
-                 "belirsiz": "Üçlü dip dönüşü bu hissede kanıtlanamadı (az işlem veya zayıf fark): Portföy sekmesi yine de en çok "
-                             "1 ek kapanış bekler, ama bu bekleme sınama desteği olmadan yapılır.",
-                 "uymuyor": "Üçlü dip dönüşü bu hissede geçmişte hissenin kendi ortalamasından iyi çıkmadı: Portföy sekmesi stop "
-                            "kırılınca beklemez, ÇIK der."}[dd_])
-        if goz["sicrama"]:
-            st.warning(f"Veride {goz['sicrama']} adet %20 üstü günlük sıçrama var (bölünme/bedelsiz düzeltme hatası olabilir). "
-                       "Çevresindeki ±60 gün sınamadan çıkarıldı.")
-
-        st.markdown("##### 2) Mevsimsellik: hangi aylarda yükseliyor?")
-        m = ar["m"]
-        if m is None or m.empty:
-            st.info("Mevsimsellik hesaplanamadı.")
-        else:
-            temel = "Endekse göre fazla %" if ar["endeks_var"] else "Ort. getiri %"
-            st.caption("Karar, BIST 100'e göre fazla getiriye bakar (enflasyon ve genel yükselişi ayıklamak için). "
-                       "'güçlü': ≥8 yıl, yılların ≥%70'inde aynı yön, |t| ≥ 2, ilk ve son yarıda aynı işaret. "
-                       "Her ay için yalnızca ~10 gözlem var; 12 ay baktığınız için şans eseri güzel görünen kalıp çıkması normaldir. "
-                       "Nedeni mantıklı (örn. kış doğalgaz/yakıt talebi) ve çoğu yılda tekrarlıyorsa daha çok güven verir.")
-            st.dataframe(m.drop(columns=["ay_no"]), hide_index=True)
-            grafik = m.assign(Ay=m["ay_no"].map(lambda x: f"{x:02d} {A.AY_ADLARI[x - 1]}")).set_index("Ay")[temel]
-            st.bar_chart(grafik.rename(temel))
-            ay_sec = st.selectbox("Yıllara göre dağılımı gör:", list(range(1, 13)),
-                                  index=datetime.now(timezone(timedelta(hours=3))).month - 1,
-                                  format_func=lambda x: A.AY_ADLARI[x - 1])
-            if ay_sec in ar["aylik"].columns:
-                st.bar_chart(ar["aylik"][ay_sec].dropna().rename(f"{A.AY_ADLARI[ay_sec - 1]} getirisi (%)"))
-            if ar["kismi"] is not None:
-                st.caption(f"İçinde bulunduğumuz ay şimdilik %{ar['kismi'] * 100:+.1f} (istatistiğe dahil değil).")
-
-    with st.expander("🔌 İş Yatırım veri kaynağını dene (bağlantı testi)"):
-        st.caption("Seçili hisse için İş Yatırım'dan veri çekmeyi doğrudan dener; önbelleğe bakmaz. Hata çıkarsa mesajı paylaşın.")
-        if st.button("Şimdi dene", key="isy_test"):
-            d_, b_ = A.isy_gunluk(secili_hisse)
-            if d_ is None:
-                st.error(b_)
-            else:
-                st.success(b_)
-                st.dataframe(pd.concat([d_.head(3), d_.tail(3)]).round(2))
-
-    st.markdown("---")
-    st.markdown("##### 📋 Listedeki tüm hisseler")
-    st.caption("İlk taramada her hisse için alınabilen tüm geçmiş indirilir (25 hisse için birkaç dakika sürebilir); sonra 6 saat önbellekte kalır.")
-    if st.button("🔬 Listeyi tara (tüm geçmiş)"):
-        satir, bar, yazi, toplam_hucre, guclu_hucre = [], st.progress(0), st.empty(), 0, 0
-        bu_ay = datetime.now(timezone(timedelta(hours=3))).month
-        for idx, kod in enumerate(st.session_state.hisse_listesi):
-            yazi.text(f"Araştırılıyor ({idx + 1}/{len(st.session_state.hisse_listesi)}): {kod}")
-            bar.progress((idx + 1) / len(st.session_state.hisse_listesi))
-            try:
-                r_ = arastirma_al(kod)
-            except Exception:
-                r_ = None
-            if not r_ or r_["g"] is None:
-                satir.append({"Hisse": kod, "Üçlü dip dönüşü": "veri yok", "En tutarlı gösterge": "—", "Uyan kural sayısı": None,
-                              f"{A.AY_ADLARI[bu_ay - 1]} mevsimi": "—", "Güçlü yükseliş ayları": "—"})
-                continue
-            gz_ = r_["goz"]
-            mm = r_["m"]
-            ay_s = "—"
-            guclu_aylar = []
-            if mm is not None and not mm.empty:
-                toplam_hucre += len(mm)
-                guclu_hucre += int(mm["Sonuç"].str.startswith("✅").sum())
-                guclu_aylar = mm[mm["Sonuç"].str.startswith("✅")]["Ay"].tolist()
-                bs = mm[mm["ay_no"] == bu_ay]
-                if not bs.empty:
-                    b0 = bs.iloc[0]
-                    ay_s = f"{b0['Sonuç']} (%{b0['Yükselen yıl %']:.0f} yıl yükseldi)"
-            satir.append({"Hisse": kod,
-                          "Üçlü dip dönüşü": {"uyuyor": "✅ uyuyor", "uymuyor": "❌ uymuyor", "belirsiz": "❔ belirsiz"}[gz_["durum"]["birlesim"]],
-                          "En tutarlı gösterge": gz_["en_iyi_ad"] or "—",
-                          "Uyan kural sayısı": sum(1 for d_ in gz_["durum"].values() if d_ == "uyuyor"),
-                          f"{A.AY_ADLARI[bu_ay - 1]} mevsimi": ay_s,
-                          "Güçlü yükseliş ayları": ", ".join(guclu_aylar) or "—"})
-        yazi.empty()
-        bar.empty()
-        st.session_state["arastirma_liste"] = (pd.DataFrame(satir), toplam_hucre, guclu_hucre)
-    if "arastirma_liste" in st.session_state:
-        tablo_l, th, gh = st.session_state["arastirma_liste"]
-        st.dataframe(tablo_l, hide_index=True)
-        if th:
-            beklenen = 0.03 * th
-            st.caption(f"Çoklu test uyarısı: {th} hisse-ay hücresi sınandı, {gh} tanesi 'güçlü' çıktı. Yalnızca şansla bile kabaca "
-                       f"{beklenen:.0f} civarı 'güçlü' çıkması beklenir (tek başına t ≥ 2 için ~%4-5 olasılık). "
-                       "Çıkan sayı bunun belirgin üstünde değilse mevsimsellik kanıtı zayıftır; nedeni mantıklı olanlar öne çıkar.")
-    st.caption("TradingView'ın al/sat özeti geçmiş vermediği için sınanamaz; bu sekmeye eklenmedi. "
-               "Yahoo'nun bölünme/bedelsiz düzeltmeleri BIST'te bazen hatalı olur; sıçramalar uyarı olarak gösterilir.")
 
 # ===================================================================== v3 TARAMA
 with tab_v3:
