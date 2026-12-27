@@ -1,0 +1,84 @@
+{
+  "son": {
+    "ASELS": {
+      "durum": "P:TUT",
+      "tarih": "2026-12-21"
+    },
+    "ARCLK": {
+      "durum": "A:AL",
+      "tarih": "2026-12-24"
+    },
+    "THYAO": {
+      "durum": "P:TUT",
+      "tarih": "2026-12-17"
+    },
+    "TTKOM": {
+      "durum": "A:YOK",
+      "tarih": "2026-12-16"
+    },
+    "TKFEN": {
+      "durum": "A:YOK",
+      "tarih": "2026-12-24"
+    },
+    "ENKAI": {
+      "durum": "A:YOK",
+      "tarih": "2026-12-14"
+    },
+    "TUPRS": {
+      "durum": "P:ILAVE",
+      "tarih": "2026-12-18"
+    },
+    "KCHOL": {
+      "durum": "A:YOK",
+      "tarih": "2026-12-18"
+    },
+    "SISE": {
+      "durum": "A:YOK",
+      "tarih": "2026-12-16"
+    },
+    "stop:THYAO": {
+      "oneri": 315.41,
+      "ort": 315.407625,
+      "tarih": "2026-12-11"
+    },
+    "PGSUS": {
+      "durum": "A:SAT",
+      "tarih": "2026-12-24"
+    },
+    "XAGTRYG": {
+      "durum": "A:YOK",
+      "tarih": "2026-12-24"
+    },
+    "XAUTRYG": {
+      "durum": "A:YOK",
+      "tarih": "2026-12-24"
+    },
+    "XAUUSD": {
+      "durum": "A:YOK",
+      "tarih": "2026-12-24"
+    },
+    "XAGUSD": {
+      "durum": "A:YOK",
+      "tarih": "2026-12-24"
+    }
+  },
+  "yapilan": {
+    "2026-12-24": [
+      "11:00",
+      "14:00"
+    ]
+  },
+  "update_id": 72670073,
+  "bildirilen_hatalar": [],
+  "aday_son": "2026-12-18",
+  "aday_deneme": {
+    "tarih": "2026-12-18",
+    "n": 1
+  },
+  "ozet_son": "2026-12-18",
+  "ozet_deneme": {
+    "tarih": "2026-12-18",
+    "n": 1
+  },
+  "orb": {}
+}

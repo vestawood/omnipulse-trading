@@ -1,0 +1,12 @@
+telegram_ayar.json
+portfoy.json
+*.bak
+*.rar
+proje_durum-eski.md
+proje_durum.md
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+.DS_Store
+BACKTEST_FILES/

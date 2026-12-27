@@ -1,0 +1,43 @@
+# Hassas ayar / portföy dosyaları (yerel, checkout edilmesin)
+telegram_ayar.json
+portfoy.json
+portfoy.json.bak
+portfoy_backup.json
+
+# Yedek / arşiv dosyaları
+*.bak
+*.rar
+
+# Eski backtest dosyaları
+BACKTEST_FILES/
+
+# Eski proje durumu raporu
+proje_durum-eski.md
+
+# Python / IDE klasikleri
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

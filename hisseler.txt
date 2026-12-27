@@ -1,0 +1,18 @@
+# İzleme listesi: her satıra bir hisse kodu (örn. THYAO). '#' ile başlayan satırlar yok sayılır.
+# Uygulama ve Telegram uyarı programı (uyari.py) aynı listeyi kullanır. Elle düzenleyebilirsiniz;
+# uygulama veya Telegram listeyi değiştirince bu açıklama satırları yeniden yazılır.
+XAGTRYG
+XAUTRYG
+XAGTR
+XAUUSD
+XAGUSD
+PGSUS
+TTKOM
+ARCLK
+TKFEN
+ENKAI
+THYAO
+ASELS
+TUPRS
+KCHOL
+SISE

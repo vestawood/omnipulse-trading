@@ -1,0 +1,14 @@
+{
+  "telegram_token": "",
+  "telegram_chat_id": "",
+  "ntfy_konu": "BIST100_uyari_14fx58aw",
+  "kontrol_sn": 120,
+  "portfoyu_izle": true,
+  "kasa": 100000,
+  "tek_hisse_yuzde": 25,
+  "risk_yuzde": 1.0,
+  "komisyon_yuzde": 0.1,
+  "maliyet_yuzde": 0.05,
+  "otomatik_risk": true,
+  "ufuk": "orta_uzun"
+}

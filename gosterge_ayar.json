@@ -1,0 +1,63 @@
+{
+  "bollinger": {
+    "goster": true,
+    "n": 20,
+    "k": 2.0,
+    "renk_ust": "#ef4444",
+    "renk_orta": "#ffff00",
+    "renk_alt": "#16a34a",
+    "renk_zemin": "#2e5698",
+    "zemin": 10
+  },
+  "ema_kisa": {
+    "goster": true,
+    "n": 12,
+    "renk": "#f63b64"
+  },
+  "ema_uzun": {
+    "goster": true,
+    "n": 50,
+    "renk": "#d8a7d8"
+  },
+  "sma_kisa": {
+    "goster": true,
+    "n": 14,
+    "renk": "#06b6d4"
+  },
+  "sma_uzun": {
+    "goster": true,
+    "n": 200,
+    "renk": "#327112"
+  },
+  "vwap": {
+    "goster": true,
+    "renk": "#f97316"
+  },
+  "hacim": {
+    "goster": true
+  },
+  "cci": {
+    "goster": true,
+    "n": 20,
+    "esik": 125,
+    "renk": "#2563eb"
+  },
+  "rsi": {
+    "goster": true,
+    "n": 14,
+    "renk": "#ca8a04"
+  },
+  "momentum": {
+    "goster": true,
+    "n": 10,
+    "renk": "#2962ff"
+  },
+  "trend": {
+    "goster": true,
+    "renk": "#2563eb",
+    "kalinlik": 1,
+    "uzat": true,
+    "ileri": 20,
+    "sola": false
+  }
+}
