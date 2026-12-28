@@ -1,4 +1,4 @@
-"""BIST uyarı programı (v1.30): izleme listesindeki ve portföydeki hisseleri günlük kurallarla kontrol eder,
+﻿"""BIST uyarı programı (v1.30): izleme listesindeki ve portföydeki hisseleri günlük kurallarla kontrol eder,
 durum değişince Telegram'a yazar; Telegram'dan gelen komutlara (/durum, /portfoy, /ekle ...) cevap verir.
 
 Streamlit gerektirmez. Çalıştırma: Uyari_Baslat.bat (veya `python uyari.py`). Kapatırsanız kontrol de durur.
@@ -35,7 +35,7 @@ import os as _os, json as _json
 if _os.environ.get("TG_BOT_TOKEN") and _os.environ.get("TG_CHAT_ID"):
     with open("telegram_ayar.json", "w", encoding="utf-8") as _f:
         _json.dump({
-            "bot_token": _os.environ["TG_BOT_TOKEN"].strip(),
+            "token": _os.environ["TG_BOT_TOKEN"].strip(),
             "chat_id": _os.environ["TG_CHAT_ID"].strip(),
             "aktif": True
         }, _f, ensure_ascii=False, indent=2)
@@ -1656,3 +1656,4 @@ if __name__ == "__main__":
     sys.exit(main())
 
 # --once cikis kontrolu otomatik
+
