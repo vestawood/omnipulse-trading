@@ -1,0 +1,32 @@
+name: BIST Telegram Uyari (7/24 Bulut)
+
+on:
+  schedule:
+    # Pazartesi-Cuma TR 10:00 - 18:30 arasi her 30 dakikada bir (UTC 07:00 - 15:30)
+    - cron: '0,30 7-15 * * 1-5'
+  workflow_dispatch:
+
+jobs:
+  run-scanner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Depoyu Cek
+        uses: actions/checkout@v4
+
+      - name: Python Kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Kutuphaneleri Yukle
+        run: |
+          pip install -r requirements.txt || pip install yfinance pandas numpy requests ta
+
+      - name: Tarama Yap ve Telegram Gonder
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          PORTFOY_JSON: ${{ secrets.PORTFOY_JSON }}
+        run: |
+          python uyari.py --once

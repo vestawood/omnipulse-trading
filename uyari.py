@@ -30,6 +30,20 @@ import pandas as pd
 
 import analiz as A
 
+# GITHUB_ACTIONS_SUPPORT
+import os as _os, json as _json
+if _os.environ.get("TG_BOT_TOKEN") and _os.environ.get("TG_CHAT_ID"):
+    with open("telegram_ayar.json", "w", encoding="utf-8") as _f:
+        _json.dump({
+            "bot_token": _os.environ["TG_BOT_TOKEN"].strip(),
+            "chat_id": _os.environ["TG_CHAT_ID"].strip(),
+            "aktif": True
+        }, _f, ensure_ascii=False, indent=2)
+if _os.environ.get("PORTFOY_JSON"):
+    with open("portfoy.json", "w", encoding="utf-8") as _f:
+        _f.write(_os.environ["PORTFOY_JSON"])
+
+
 # Streamlit secrets entegrasyonu (yalnızca Streamlit Cloud'da gerekli;
 # yerel konsol çalıştırmasında import edilmemeyi sağlar)
 try:
@@ -1183,6 +1197,12 @@ def kontrol_turu(tg, ayar, durum, etiket, bayat_atla=True):
             durum["son"][anahtar] = kayit
             gecmis_yaz(kod, "bildirim", dur, fiyat, metin)
             gonderilen += 1
+        if "--once" in sys.argv:
+
+            print("GITHUB_ACTIONS_ONCE_DONE")
+
+            break
+
         time.sleep(1.1)                                   # Telegram: saniyede ~1 mesaj sınırı
     durum["bildirilen_hatalar"] = durum["bildirilen_hatalar"][-30:]
     json_yaz(DURUM_YOLU, durum)
@@ -1543,6 +1563,7 @@ def calis(tg):
               + (f" Portföy özeti {osaat[0]:02d}:{osaat[1]:02d}'te." if osaat else "")
               + " Komutlar için /yardim yazın.")
     while True:
+        _run_once = ('--once' in sys.argv)
         ayar, _ = A.ayar_yukle(AYAR_YOLU)                 # uygulamadan değişen kasa/risk ayarları anında alınır
         try:
             zamanlanmis_kontrol(tg, ayar, durum)
@@ -1633,3 +1654,5 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+# --once cikis kontrolu otomatik
