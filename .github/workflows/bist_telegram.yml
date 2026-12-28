@@ -1,4 +1,4 @@
-name: BIST Telegram Uyari (7/24 Bulut)
+﻿name: BIST Telegram Uyari (7/24 Bulut)
 
 on:
   schedule:
@@ -30,3 +30,8 @@ jobs:
           PORTFOY_JSON: ${{ secrets.PORTFOY_JSON }}
         run: |
           python uyari.py --once
+
+      - name: Keep Streamlit Alive
+        run: |
+          curl -s -L "" > /dev/null || true
+
