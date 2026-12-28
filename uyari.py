@@ -30,6 +30,15 @@ import pandas as pd
 
 import analiz as A
 
+# CHAT_ID_GLOBAL_FIX
+import os as _os2, json as _json2
+chat_id = _os2.environ.get("TG_CHAT_ID", "").strip()
+if not chat_id and _os2.path.exists("telegram_ayar.json"):
+    try:
+        chat_id = str(_json2.load(open("telegram_ayar.json", encoding="utf-8")).get("chat_id", "")).strip()
+    except Exception:
+        pass
+
 # GITHUB_ACTIONS_SUPPORT
 import os as _os, json as _json
 if _os.environ.get("TG_BOT_TOKEN") and _os.environ.get("TG_CHAT_ID"):
@@ -1203,6 +1212,12 @@ def kontrol_turu(tg, ayar, durum, etiket, bayat_atla=True):
 
             break
 
+        if "--once" in sys.argv:
+
+            print("GITHUB_ACTIONS_ONCE_DONE")
+
+            os._exit(0)
+
         time.sleep(1.1)                                   # Telegram: saniyede ~1 mesaj sınırı
     durum["bildirilen_hatalar"] = durum["bildirilen_hatalar"][-30:]
     json_yaz(DURUM_YOLU, durum)
@@ -1498,6 +1513,12 @@ def gun_ici_uyarilar(tg, ayar, durum):
             kayit[f"{bugun}:{kod}:{tur}"] = ek or {"saat": f"{simdi:%H:%M}"}
             gecmis_yaz(kod, "gun_ici", tur, fiyat, metin)
             json_yaz(DURUM_YOLU, durum)
+            if "--once" in sys.argv:
+
+                print("GITHUB_ACTIONS_ONCE_DONE")
+
+                os._exit(0)
+
             time.sleep(1.1)
 
     for kod, v in acik.items():
@@ -1586,6 +1607,12 @@ def calis(tg):
             json_yaz(DURUM_YOLU, durum)
         guncel = tg.guncellemeler(offset=durum["update_id"], bekleme=20)
         if guncel is None:
+            if "--once" in sys.argv:
+
+                print("GITHUB_ACTIONS_ONCE_DONE")
+
+                os._exit(0)
+
             time.sleep(15)
             continue
         for g in guncel:
@@ -1657,3 +1684,5 @@ if __name__ == "__main__":
 
 # --once cikis kontrolu otomatik
 
+
+# ALL_LOOPS_ONCE_EXIT
