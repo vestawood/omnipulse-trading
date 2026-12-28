@@ -23,6 +23,39 @@ import analiz as A
 
 import auth_db
 
+# SYNC_SUPABASE_PF_V2
+def _sync_pf_load():
+    import json, os
+    u = st.session_state.get("auth_user") or {}
+    uid = u.get("id", "")
+    if uid and uid != "local":
+        d = auth_db.load_user_portfolio(uid)
+        if isinstance(d, dict):
+            return d
+    if os.path.exists("portfoy.json"):
+        try:
+            d = json.load(open("portfoy.json", encoding="utf-8"))
+            if isinstance(d, dict):
+                return d
+        except Exception:
+            pass
+    return {"islemler": [], "pozisyonlar": [], "hedefler": {}}
+
+def _sync_pf_save(d):
+    import json
+    u = st.session_state.get("auth_user") or {}
+    uid = u.get("id", "")
+    if uid and uid != "local":
+        auth_db.save_user_portfolio(uid, d)
+    try:
+        json.dump(d, open("portfoy.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+pf_yukle = _sync_pf_load
+pf_kaydet = _sync_pf_save
+
+
 st.set_page_config(page_title="OmniPulse Trading", page_icon="logo.jpeg", layout="wide")
 
 st.markdown(
@@ -1304,7 +1337,7 @@ with tab_portfoy:
     if pf is not None:
         islemler, hedefler = pf["islemler"], pf["hedefler"]
 
-        def pf_kaydet():
+        def _old_pf_kaydet():
             payload = {"islemler": islemler, "hedefler": hedefler}
             A.portfoy_kaydet(PORTFOY_YOLU, payload)
             if _auth_user:
