@@ -33,5 +33,5 @@ jobs:
 
       - name: Keep Streamlit Alive
         run: |
-          curl -s -L "" > /dev/null || true
+          curl -s -L "https://omnipulse-trading.streamlit.app" > /dev/null || true
 
