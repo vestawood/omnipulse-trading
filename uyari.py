@@ -343,15 +343,57 @@ def risk_carpani(ayar):
 
 
 # ------------------------------------------------------------------ portföy ve karar
+def _supabase_portfoy():
+    """Supabase user_portfolios tablosundan admin (trading@newsletter.vestawood.eu)
+    hesabının portföyünü çeker. Env'de SUPABASE_URL/SUPABASE_KEY yoksa None döner."""
+    url = os.environ.get("SUPABASE_URL", "").strip()
+    key = os.environ.get("SUPABASE_KEY", "").strip()
+    if not url or not key:
+        return None, "Supabase ortam değişkenleri tanımlı değil"
+    try:
+        from supabase import create_client
+        sb = create_client(url, key)
+        uid = None
+        try:
+            res = sb.table("user_profiles").select("user_id, email").eq(
+                "email", "trading@newsletter.vestawood.eu"
+            ).execute()
+            rows = res.data or []
+            if rows:
+                uid = rows[0].get("user_id")
+        except Exception:
+            uid = None
+        if not uid:
+            return None, "admin user_id bulunamadı (user_profiles)"
+        res = sb.table("user_portfolios").select("portfoy_data").eq("user_id", uid).execute()
+        rows = res.data or []
+        if rows and isinstance(rows[0].get("portfoy_data"), dict):
+            return rows[0]["portfoy_data"], ""
+        return None, "user_portfolios'ta portfoy_data yok"
+    except Exception as e:
+        return None, str(e)[:140]
+
+
 def acik_pozisyonlar():
     """Döner: (açık pozisyonlar {kod: {lot, maliyet, ...}}, hedefler, hata metni)."""
+    pf = None
+    hata = ""
     try:
         pf = A.portfoy_yukle(PORTFOY_YOLU)
     except Exception as e:
-        return {}, {}, f"portfoy.json okunamadı ({e})"
-    poz, _, hata = A.portfoy_hesapla(pf["islemler"])
+        hata = f"portfoy.json okunamadı ({e})"
+    if not isinstance(pf, dict) or not (pf.get("islemler") or pf.get("pozisyonlar")):
+        pf_sb, sb_hata = _supabase_portfoy()
+        if isinstance(pf_sb, dict) and (pf_sb.get("islemler") or pf_sb.get("pozisyonlar")):
+            pf = pf_sb
+            hata = ""
+        else:
+            hata = hata or sb_hata or "portföy verisi bulunamadı"
+    if not isinstance(pf, dict):
+        return {}, {}, hata or "portföy verisi bulunamadı"
+    poz, _, hata_pf = A.portfoy_hesapla(pf.get("islemler", []))
     acik = {k: v for k, v in poz.items() if v["lot"] > 0}
-    return acik, pf.get("hedefler", {}), ("; ".join(hata[:2]) if hata else "")
+    return acik, pf.get("hedefler", {}), ("; ".join(hata_pf[:2]) if hata_pf else hata)
 
 
 def seviyeler(df):
@@ -1326,6 +1368,23 @@ def ozet_saati(ayar):
     return _gunluk_saat(ayar, "ozet_saati", OZET_SAATI)
 
 
+def _rapor_gonder(tg, ayar):
+    """--once için şartlı portföy durumu raporu: toplam değer, gün içi TL/%, hisse bazında
+    güncel fiyat/değişim ve AL/SAT/İLAVE/STOP durumu. Sinyal olsun olmasın gönderilir."""
+    d = degerlendir(ayar, tazele=True)
+    if d is None or not d.get("elde"):
+        msg = "📊 PORTFÖY DURUM RAPORU\n\nPortföyde açık pozisyon yok."
+        if d and d.get("portfoy_hata"):
+            msg += f"\n⚠️ {d['portfoy_hata']}"
+        tg.gonder(msg)
+        return
+    yazi = ozet_metni(d, ayar, simdi_tr())
+    if yazi:
+        tg.gonder("📊 PORTFÖY DURUM RAPORU\n\n" + yazi)
+    else:
+        tg.gonder("📊 PORTFÖY DURUM RAPORU\n\nÖzet hazırlanamadı (veri eksik).")
+
+
 def zamanlanmis_ozet(tg, ayar, durum):
     """Hafta içi, özet saati geçmişse ve bugün gönderilmediyse günlük portföy özetini yollar (günde bir kez, aday taramasıyla
     aynı deneme kuralları). Açık pozisyon yoksa ya da son mum bugüne ait değilse (tatil) sessiz kalır."""
@@ -1591,6 +1650,14 @@ def calis(tg):
         except Exception as e:
             log("Kontrol hatası:", tg._temizle(e))
             json_yaz(DURUM_YOLU, durum)
+        if _run_once:
+            # --once her çalıştığında şartlı portföy durumu raporu (sinyal/al-sat koşulu olsun olmasın)
+            try:
+                _rapor_gonder(tg, ayar)
+            except Exception as e:
+                log("Portföy raporu hatası:", tg._temizle(e))
+            print("GITHUB_ACTIONS_ONCE_DONE")
+            os._exit(0)
         try:
             gun_ici_uyarilar(tg, ayar, durum)
         except Exception as e:
