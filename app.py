@@ -62,7 +62,6 @@ def _sync_pf_save(d=None):
         pass
 
 pf_yukle = _sync_pf_load
-pf_kaydet = _sync_pf_save
 
 
 st.set_page_config(page_title="OmniPulse Trading", page_icon="logo.jpeg", layout="wide")
@@ -1346,9 +1345,13 @@ with tab_portfoy:
     if pf is not None:
         islemler, hedefler = pf["islemler"], pf["hedefler"]
 
-        def _old_pf_kaydet():
+        def pf_kaydet():
             payload = {"islemler": islemler, "hedefler": hedefler}
             A.portfoy_kaydet(PORTFOY_YOLU, payload)
+            _u = st.session_state.get("auth_user") or {}
+            _uid = _u.get("id", "")
+            if _uid and _uid != "local":
+                auth_db.save_user_portfolio(_uid, payload)
             if _auth_user:
                 auth_db.save_user_portfolio(_auth_user["id"], payload)
 
