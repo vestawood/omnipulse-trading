@@ -1088,6 +1088,9 @@ with tab_plan:
                               help="Tavan, taban ve fiyatı Yahoo verisine geri döndürür.")
 
     tavan_g, taban_g, fiyat_g = (A.sayi_oku(st.session_state[ks(a_)]) for a_ in ("tavan", "taban", "fiyat"))
+    if fiyat_g is not None:
+        st.session_state[f"pf_canli_fiyat_{secili_hisse}"] = round(float(fiyat_g), 2)
+        st.session_state[f"pf_canli_saat_{secili_hisse}"] = simdi_str
     hatali = [ad_ for ad_, v_ in (("Tavan", tavan_g), ("Taban", taban_g), ("Canlı fiyat", fiyat_g)) if v_ is None]
     if hatali:
         st.error(f"{', '.join(hatali)} okunamadı (örn. 312,50 veya 312.50 yazın): bu alan için Yahoo değeri kullanılıyor.")
@@ -1322,7 +1325,14 @@ with tab_izleme:
 
 # ================================================================== PORTFÖY
 with tab_portfoy:
-    st.subheader("💼 PORTFÖY HİSSE DAĞILIMI")
+    _ch, _cb = st.columns([6, 1])
+    with _ch:
+        st.subheader("💼 PORTFÖY HİSSE DAĞILIMI")
+    with _cb:
+        if st.button("🔄 Fiyatları Yenile", key="pf_yenile_btn", use_container_width=True):
+            veri_cek.clear()
+            _get_yahoo_veri_saati.clear()
+            st.rerun()
     bugun_tr = (datetime.now(timezone.utc) + timedelta(hours=3)).date()
     pf = None
     _pf_hata = None
@@ -1457,6 +1467,10 @@ with tab_portfoy:
                 v_ = A.sayi_oku(st.session_state.get(f"pf_elle_{k_}", ""))
                 if v_:
                     elle[k_] = v_
+                else:
+                    _cv = st.session_state.get(f"pf_canli_fiyat_{k_}")
+                    if _cv is not None:
+                        elle[k_] = float(_cv)
 
         # ----------------------------------------------------------- pozisyonlar
         def tr_sayi(x, d=2, isaret=False):
@@ -1525,7 +1539,10 @@ with tab_portfoy:
                              "K/Z (%)": round(kz_tl / v_["maliyet"] * 100, 1),
                              "Ağırlık (%)": round(deger / kasa * 100, 1),
                              "Günlük stop": q["stop"] if q else None, "Uyarı": q["etiket"] if q else "veri yok",
-                "Veri saati": "Manuel" if k_ in elle else _get_yahoo_veri_saati(re.sub(r"[^A-Z0-9]", "", str(k_).upper()))})
+                 "Veri saati": ("Manuel" if A.sayi_oku(st.session_state.get(f"pf_elle_{k_}", "")) is not None
+                                else st.session_state.get(f"pf_canli_saat_{k_}", "-")
+                                if st.session_state.get(f"pf_canli_fiyat_{k_}") is not None
+                                else _get_yahoo_veri_saati(re.sub(r"[^A-Z0-9]", "", str(k_).upper())))}),
 
         gerceklesen = sum(v_["gerceklesen"] for v_ in poz.values())
         gerceklesmemis = top_deger * (1 - cik_kom) - top_maliyet if acik else 0.0
