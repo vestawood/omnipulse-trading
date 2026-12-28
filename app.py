@@ -1543,20 +1543,45 @@ with tab_portfoy:
 
         if satirlar:
             df_pf = pd.DataFrame(satirlar)
-            yesil, kirmizi = "color: #16a34a; font-weight: 600", "color: #dc2626; font-weight: 600"
+            yesil, kirmizi, turuncu = "#16a34a", "#dc2626", "#d97706"
             df_pf["Hisse"] = [("▲ " if b > 0 else "▼ " if b < 0 else "") + h if pd.notna(b) else h
                               for h, b in zip(df_pf["Hisse"], df_pf["Bugün (%)"])]
-            stil = df_pf.style.format({"Alış maliyeti (TL)": tr_sayi, "Ort. maliyet": tr_sayi, "Güncel": tr_sayi,
-                                       "Bugün (%)": lambda x: tr_sayi(x, 2, True), "K/Z (TL)": lambda x: tr_sayi(x, 2, True),
-                                       "K/Z (%)": lambda x: tr_sayi(x, 1, True), "Değer (TL)": tr_sayi,
-                                       "Ağırlık (%)": lambda x: tr_sayi(x, 1), "Günlük stop": tr_sayi}, na_rep="-")
-            stil_map = getattr(stil, "map", None) or stil.applymap            # pandas 2.1+ 'map', eskisinde 'applymap'
-            stil = stil_map(lambda v: "" if (pd.isna(v) or v == 0) else (yesil if v > 0 else kirmizi),
-                            subset=["Bugün (%)", "K/Z (TL)", "K/Z (%)"])
-            stil = getattr(stil, "map", None) or stil.applymap
-            stil = stil(lambda v: yesil if str(v).startswith("▲") else (kirmizi if str(v).startswith("▼") else ""),
-                        subset=["Hisse"])
-            st.dataframe(stil, hide_index=True)
+
+            def _renk(v):
+                if pd.isna(v) or v == 0:
+                    return ""
+                return f"color:{yesil if v > 0 else kirmizi};font-weight:600"
+
+            rows = []
+            for _, r in df_pf.iterrows():
+                def cell(txt, style=""):
+                    return f"<td style='{style}'>{txt}</td>"
+                hisse = str(r["Hisse"])
+                hstyle = f"color:{yesil if hisse.startswith('▲') else kirmizi if hisse.startswith('▼') else ''};font-weight:600"
+                alis_html = str(r["Alış fiyatları"]).replace("\n", "<br>")
+                g, bg, kz, kzp, ag, gs = r["Güncel"], r["Bugün (%)"], r["K/Z (TL)"], r["K/Z (%)"], r["Ağırlık (%)"], r["Günlük stop"]
+                rows.append("<tr>" + "".join([
+                    cell(hisse, hstyle),
+                    cell(str(r["Lot"]), "font-weight:600"),
+                    cell(alis_html),
+                    cell(tr_sayi(r["Ort. maliyet"])),
+                    cell("-" if pd.isna(g) else tr_sayi(g)),
+                    cell("-" if pd.isna(bg) else tr_sayi(bg, 2, True), _renk(bg)),
+                    cell(tr_sayi(r["Değer (TL)"])),
+                    cell("-" if pd.isna(kz) else tr_sayi(kz, 2, True), _renk(kz)),
+                    cell("-" if pd.isna(kzp) else tr_sayi(kzp, 1, True), _renk(kzp)),
+                    cell("-" if pd.isna(ag) else tr_sayi(ag, 1)),
+                    cell("-" if pd.isna(gs) else tr_sayi(gs)),
+                    cell(str(r["Uyarı"]), f"color:{turuncu};font-weight:600"),
+                    cell(str(r["Veri saati"])),
+                ]) + "</tr>")
+
+            thead = ("<tr><th>Hisse</th><th>Lot</th><th>Alış fiyatları</th><th>Ort. maliyet</th>"
+                     "<th>Güncel</th><th>Bugün (%)</th><th>Değer (TL)</th><th>K/Z (TL)</th>"
+                     "<th>K/Z (%)</th><th>Ağırlık (%)</th><th>Günlük stop</th><th>Uyarı</th><th>Veri saati</th></tr>")
+            html = ("<table style='border-collapse:collapse;width:100%;font-size:13px;'>"
+                    "<thead>" + thead + "</thead><tbody>" + "".join(rows) + "</tbody></table>")
+            st.markdown(html, unsafe_allow_html=True)
             st.caption("▲ yeşil: hisse bugün bir önceki kapanışa göre yükseldi, ▼ kırmızı: düştü. Kâr (+) yeşil, zarar (−) kırmızı. "
                        "Alış fiyatları: «lot @ fiyat»; alış maliyeti komisyon dahil toplam tutardır."
                        + (" * Kısmi satış yapılmış: ağırlıklı ortalama yönteminde hangi alışın satıldığı belli olmadığından liste o dönemin tüm alışlarını gösterir."
