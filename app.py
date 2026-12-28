@@ -23,6 +23,26 @@ import analiz as A
 
 import auth_db
 
+# VERI_SAATI_SUTUNU_OK
+@st.cache_data(ttl=300, show_spinner=False)
+def _get_yahoo_veri_saati(sembol: str) -> str:
+    try:
+        import yfinance as yf
+        from datetime import timezone, timedelta
+        s = sembol if sembol.endswith(".IS") else f"{sembol}.IS"
+        df = yf.Ticker(s).history(period="1d", interval="1m")
+        if df is None or df.empty:
+            df = yf.Ticker(s).history(period="5d", interval="15m")
+        if df is not None and not df.empty:
+            ts = df.index[-1]
+            if getattr(ts, "tzinfo", None) is not None:
+                ts = ts.astimezone(timezone(timedelta(hours=3)))
+            return ts.strftime("%H:%M")
+    except Exception:
+        pass
+    return "-"
+
+
 # SYNC_SUPABASE_PF_V2
 def _sync_pf_load():
     res = _sync_pf_load_inner()
@@ -1499,6 +1519,7 @@ with tab_portfoy:
                              "Güncel": round(fiyat_k, 2) if fiyat_var else None,
                              "Bugün (%)": round(gun_pct, 2) if gun_pct is not None else None,
                              "Fiyat kaynağı": "elle" if k_ in elle else ("Yahoo" if yahoo_f else "YOK"),
+                "Veri saati": ("Manuel" if str(r_fk if "r_fk" in locals() else "").lower().startswith("manuel") else _get_yahoo_veri_saati(str(sembol if "sembol" in locals() else (hisse if "hisse" in locals() else "")))),
                              "Değer (TL)": round(deger, 2), "K/Z (TL)": round(kz_tl, 2),
                              "K/Z (%)": round(kz_tl / v_["maliyet"] * 100, 1),
                              "Ağırlık (%)": round(deger / kasa * 100, 1),
