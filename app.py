@@ -1540,7 +1540,7 @@ with tab_portfoy:
                              "Ağırlık (%)": round(deger / kasa * 100, 1),
                              "Günlük stop": q["stop"] if q else None, "Uyarı": q["etiket"] if q else "veri yok",
                  "Veri saati": ("Manuel" if A.sayi_oku(st.session_state.get(f"pf_elle_{k_}", "")) is not None
-                                else st.session_state.get(f"pf_canli_saat_{k_}", "-")
+                                else (st.session_state.get(f"pf_canli_saat_{k_}") or "-")
                                 if st.session_state.get(f"pf_canli_fiyat_{k_}") is not None
                                 else _get_yahoo_veri_saati(re.sub(r"[^A-Z0-9]", "", str(k_).upper())))}),
 
@@ -1590,7 +1590,7 @@ with tab_portfoy:
                     cell("-" if pd.isna(ag) else tr_sayi(ag, 1)),
                     cell("-" if pd.isna(gs) else tr_sayi(gs)),
                     cell(str(r["Uyarı"]), f"color:{turuncu};font-weight:600"),
-                    cell(str(r["Veri saati"])),
+                    cell(str(r["Veri saati"] or "-")),
                 ]) + "</tr>")
 
             thead = ("<tr><th>Hisse</th><th>Lot</th><th>Alış fiyatları</th><th>Ort. maliyet</th>"
