@@ -41,7 +41,11 @@ def _sync_pf_load():
             pass
     return {"islemler": [], "pozisyonlar": [], "hedefler": {}}
 
-def _sync_pf_save(d):
+def _sync_pf_save(d=None):
+    if d is None:
+        d = next((v for v in st.session_state.values() if isinstance(v, dict) and (chr(105)+chr(115)+chr(108)+chr(101)+chr(109)+chr(108)+chr(101)+chr(114) in v or chr(112)+chr(111)+chr(122)+chr(105)+chr(115)+chr(121)+chr(111)+chr(110)+chr(108)+chr(97)+chr(114) in v)), None)
+    if not isinstance(d, dict):
+        return
     import json
     u = st.session_state.get("auth_user") or {}
     uid = u.get("id", "")
