@@ -1,3 +1,4 @@
+import re
 import copy
 import json
 import os
@@ -1513,17 +1514,17 @@ with tab_portfoy:
                 kararlar.append((k_, q))
             alis_a, kismi_a = alis_listesi(k_)
             satirlar.append({"Hisse": k_, "Lot": v_["lot"],
-                             "Alış fiyatları": " · ".join(f"{l_} @ {tr_sayi(f_)}" for l_, f_ in alis_a) + (" *" if kismi_a else ""),
+                             "Alış fiyatları": "\n".join([" · ".join((" · ".join(f"{l_} @ {tr_sayi(f_)}" for l_).split(" · ")[i:i+2]) for i in range(0, len((" · ".join(f"{l_} @ {tr_sayi(f_)}" for l_).split(" · ")), 2)]), f_ in alis_a) + (" *" if kismi_a else ""),
                              "Alış maliyeti (TL)": round(v_["maliyet"], 2),
                              "Ort. maliyet": round(ort, 2),
                              "Güncel": round(fiyat_k, 2) if fiyat_var else None,
                              "Bugün (%)": round(gun_pct, 2) if gun_pct is not None else None,
                              "Fiyat kaynağı": "elle" if k_ in elle else ("Yahoo" if yahoo_f else "YOK"),
-                "Veri saati": ("Manuel" if str(r_fk if "r_fk" in locals() else "").lower().startswith("manuel") else _get_yahoo_veri_saati(str(sembol if "sembol" in locals() else (hisse if "hisse" in locals() else "")))),
                              "Değer (TL)": round(deger, 2), "K/Z (TL)": round(kz_tl, 2),
                              "K/Z (%)": round(kz_tl / v_["maliyet"] * 100, 1),
                              "Ağırlık (%)": round(deger / kasa * 100, 1),
-                             "Günlük stop": q["stop"] if q else None, "Uyarı": q["etiket"] if q else "veri yok"})
+                             "Günlük stop": q["stop"] if q else None, "Uyarı": q["etiket"] if q else "veri yok",
+                "Veri saati": _get_yahoo_veri_saati(re.sub(r"[^A-Z0-9]", "", str(k_).upper()))})
 
         gerceklesen = sum(v_["gerceklesen"] for v_ in poz.values())
         gerceklesmemis = top_deger * (1 - cik_kom) - top_maliyet if acik else 0.0
