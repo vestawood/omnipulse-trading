@@ -1514,9 +1514,7 @@ with tab_portfoy:
                 kararlar.append((k_, q))
             alis_a, kismi_a = alis_listesi(k_)
             satirlar.append({"Hisse": k_, "Lot": v_["lot"],
-                             "Alış fiyatları": "
-".join([" · ".join([f"{l_} @ {tr_sayi(f_)}" for l_, f_ in alis_a][i:i+2]) for i in range(0, len(alis_a), 2)]) + (" *" if kismi_a else ""), len((" · ".join(f"{l_} @ {tr_sayi(f_)}" for l_).split(" · ")), 2)]), f_ in alis_a) + (" *" if kismi_a else ""),
-                             "Alış maliyeti (TL)": round(v_["maliyet"], 2),
+                "Alış fiyatları": " · ".join(f"{l_} @ {tr_sayi(f_)}" for l_, f_ in alis_a) + (" *" if kismi_a else ""),
                              "Ort. maliyet": round(ort, 2),
                              "Güncel": round(fiyat_k, 2) if fiyat_var else None,
                              "Bugün (%)": round(gun_pct, 2) if gun_pct is not None else None,
