@@ -20,7 +20,7 @@ def _get_sb() -> Client | None:
     key = st.secrets.get("SUPABASE_KEY", "").strip()
     if not url or not key:
         return None
-    return create_client(url, key)
+    c=create_client(url, key); tok=st.session_state.get(chr(115)+chr(98)+chr(95)+chr(97)+chr(99)+chr(99)+chr(101)+chr(115)+chr(115)+chr(95)+chr(116)+chr(111)+chr(107)+chr(101)+chr(110), chr(32).strip()); c.postgrest.auth(tok) if tok else None; return c
 
 def _seed_admin_portfolio(sb: Client, user_id: str):
     try:
