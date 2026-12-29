@@ -118,6 +118,8 @@ def require_auth() -> dict | None:
         if reg_sub:
             if not terms_ok:
                 st.warning("Devam etmek için SPK Yasal Uyarısı ve Kullanım Koşullarını onaylamalısınız.")
+            elif new_email.strip().lower() == "trading@newsletter.vestawood.eu":
+                st.error("Bu e-posta adresi ile yeni üyelik oluşturulamaz.")
             else:
                 try:
                     s_res = sb.auth.sign_up({

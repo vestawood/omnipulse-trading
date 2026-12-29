@@ -15,3 +15,4 @@
 - Bulutta yeni çizimler yalnızca kullanıcının tarayıcısında saklanır (cihazlar arası eşitlenmez).
 - `trend_cizgileri.json` `.gitignore`’a eklendi ama depoda hâlâ izleniyor (herkese açık).
 - Güvenlik (`auth_db.py`): kayıt formu artık Supabase oturumu dönmeden giriş saymıyor (admin e-postası yazarak admin planı alınabiliyordu). Kontrol edilmeli: Supabase’de "Confirm email" açık olsun; `user_profiles` RLS kuralları kullanıcının kendi `plan` alanını değiştirmesini engellesin.
+- Güvenlik (`auth_db.py`): kayıt formu `trading@newsletter.vestawood.eu` adresiyle yeni üyeliği reddeder. Onaysız kayıt (oturum yok) giriş saymaz, e-posta onayı bildirimi gösterir. Form engeli doğrudan Supabase API kaydını kapsamaz; bu hesabın Supabase’de kayıtlı ve onaylı olduğu kontrol edilmeli.
