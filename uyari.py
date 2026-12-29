@@ -604,9 +604,32 @@ def sinyal_3_katmani(df, kod, prvol):
     return None
 
 
+def _traffic_light(rvol, rsi, stop=None, hedef=None, fiyat=None):
+    """Traffic-light ve Türkçe kural özeti döner: (işaret, başlık, özet)."""
+    # 🔴 KIRMIZI: fiyat stop/EMA50 altında ya da RSI < 40
+    if (rsi is not None and rsi < 40) or (stop is not None and fiyat is not None and fiyat <= stop):
+        return ("🔴", "KIRMIZI IŞIK — DOKUNMA / RİSKLİ BÖLGE",
+                "Trend zayıf veya stop seviyesine yakın. Şu aşamada dokunma, risk yüksek.")
+    # 🟢 YEŞİL: RVOL >= 1.5 ve 45 <= RSI <= 70
+    if (rvol is not None and rvol >= 1.5) and (rsi is not None and 45 <= rsi <= 70):
+        return ("🟢", "YEŞİL IŞIK — KADEMELİ ALIM UYGUN",
+                "Teknik koşullar ve hacim güçlü, RSI sağlıklı bölgede. Kademeli giriş değerlendirilebilir.")
+    # 🟡 SARI: RSI > 70 ya da RVOL < 1.4
+    if rsi is not None and rsi > 70:
+        return ("🟡", "SARI IŞIK — ÇOK YÜKSELDİ / DİKKATLİ İZLE",
+                "Fiyat kısa vadede çok yükseldi (RSI aşırı alım bölgesinde). Tepeden yakalanmamak için geri çekilme beklenebilir.")
+    if rvol is not None and rvol < 1.4:
+        return ("🟡", "SARI IŞIK — ÇOK YÜKSELDİ / DİKKATLİ İZLE",
+                "Kırılım başlangıcı var ancak hacim henüz tam desteklemiyor. Teyit için izlemede kal.")
+    # Varsayılan: sarı (dikkatli izle)
+    return ("🟡", "SARI IŞIK — ÇOK YÜKSELDİ / DİKKATLİ İZLE",
+            "Kırılım başlangıcı var ancak teyit bekleniyor. Izlemede kalın.")
+
+
 def aksiyon_alarmı(tg, kod, fiyat, rvol, rsi, cci, pb, stop, hedef, etiket, tur, chat_id=None, bugun=None):
     """Eylem gerektiren bir sinyal için temiz, eylem odaklı Telegram mesajı gönderir.
     Aynı (gün, kod, sinyal_türü) kombinasyonu bir kez gönderilir.
+    Her mesaja trafik ışığı ve Türkçe kural özeti eklenir.
     """
     if bugun is None:
         bugun = simdi_tr().date()
@@ -615,17 +638,19 @@ def aksiyon_alarmı(tg, kod, fiyat, rvol, rsi, cci, pb, stop, hedef, etiket, tur
     rvol_txt = f"{rvol:.2f}x" if rvol is not None else "n/a"
     stop_txt = f"{stop:.2f} TL" if stop is not None else "–"
     hedef_txt = f"{hedef:.2f} TL" if hedef is not None else "–"
+    işaret, başlık, özet = _traffic_light(rvol, rsi, stop=stop, fiyat=fiyat)
     msg = (
         f"{etiket}\n"
         f"{kod} | Fiyat: {fiyat_yaz(fiyat)} TL\n"
         f"RVOL: {rvol_txt} | RSI: {rsi:.0f} | CCI: {cci:.0f} | %B: {pb:.2f}\n"
         f"Stop (ATR 1.5×): {stop_txt} | Hedef (2R): {hedef_txt}\n"
+        f"{işaret} {başlık}\n{özet}\n"
         f"{GECIKME_NOTU}"
     )
     ok = tg.gonder(msg, chat_id=chat_id) if chat_id else tg.gonder(msg)
     if ok:
         alert_kaydet(kod, tur, bugun)
-        gecmis_yaz(kod, tur, tur, fiyat, f"{etiket}: {fiyat_yaz(fiyat)}")
+        gecmis_yaz(kod, tur, tur, f"{etiket}: {fiyat_yaz(fiyat)}")
     return ok
 
 
