@@ -21,6 +21,7 @@ import streamlit.components.v1 as components
 import yfinance as yf
 
 import analiz as A
+import grafik_guncel
 
 import auth_db
 
@@ -890,6 +891,7 @@ def plan_grafik_ciz(df, giris, stop, hedef, or_high, or_low, vwap_goster=True, g
             "giris": float(giris), "stop": float(stop), "hedef": float(hedef),
             "orh": float(or_high), "orl": float(or_low), "h": 470, "bar": gorunen_bar}
     html = HTML_PLAN.replace("__LW__", LW_URL).replace("__DATA__", json.dumps(veri))
+    html = grafik_guncel.fiyat_cizgisi(html)
     if hasattr(st, "iframe"):
         st.iframe(html, height=475)
     else:
@@ -903,6 +905,7 @@ def tv_grafik_ciz(df, key_adi, giris=None, stop=None, hedef=None, vwap_goster=Fa
     veri, son = A.grafik_verisi(df, giris, stop, hedef, vwap_goster, canli, n=n, kod=kod)
     canli_mum_stili(veri["candles"], veri["legend"], canli_ts)
     html = HTML_SABLON.replace("__LW__", LW_URL).replace("__DATA__", json.dumps(veri))
+    html = grafik_guncel.fiyat_cizgisi(html)
     if hasattr(st, "iframe"):          # yeni Streamlit sürümleri
         st.iframe(html, height=veri["toplam_h"])
     else:                              # eski sürümler
@@ -1316,6 +1319,7 @@ with tab_plan:
         p = {"6 ay": "6mo", "1 yıl": "1y", "2 yıl": "2y", "3 yıl": "3y"}[st.radio("Günlük veri süresi:", ["6 ay", "1 yıl", "2 yıl", "3 yıl"], index=0,
                                                                    horizontal=True, key="plan_gun_sure")]
     df_g = veri_cek(secili_hisse, p, i)
+    df_g = grafik_guncel.grafik_hazirla(df_g, secili_hisse, i)
     manuel_canli = fiyat_g is not None and round(float(fiyat_g), 2) != son_fiyat     # Yahoo'dan farklı bir fiyat yazıldıysa
     canli_fiyat, canli_ts = (round(float(fiyat_g), 2) if manuel_canli else None), None
     if manuel_canli and i == "5m" and not df_g.empty:
