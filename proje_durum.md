@@ -11,3 +11,7 @@
 - Grafik: güncel gün mumu, `Son / Kapanış` başlığı ve mavi `Son` çizgisi `grafik_guncel.py` içinde.
 - `Grafik_Guncelle.bat` çalıştırıldı; `app.py` grafik modülüne bağlı.
 - `Son` çizgisi ince ve kesikli (`lineWidth: 1`, `lineStyle: 2`, `#2563eb`), commit `ddf718d`. Ekranda hâlâ kalın görünüyorsa Streamlit Cloud’dan "Reboot app" yapılmalı (eski modül bellekte kalmış olabilir).
+- Trend çizgileri hesaba özel: `trend_kullanici.py` (`grafik_guncel.py` yükler). Kayıt anahtarı doğrulanmış e-postadan üretilir; eski ortak çizgiler bir kez `trading@newsletter.vestawood.eu` hesabına `trend_kullanici.json` içine taşınır. Yayında etkili olması için "Reboot app" gerekir.
+- Bulutta yeni çizimler yalnızca kullanıcının tarayıcısında saklanır (cihazlar arası eşitlenmez).
+- `trend_cizgileri.json` `.gitignore`’a eklendi ama depoda hâlâ izleniyor (herkese açık).
+- İncelenecek: kayıt formunda admin e-postası yazılırsa oturum admin planı alabilir (`auth_db.require_auth`); test edilmedi.

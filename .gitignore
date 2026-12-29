@@ -41,3 +41,7 @@ wheels/
 *~
 .DS_Store
 Thumbs.db
+
+# Kişisel trend çizgileri (kullanıcı verisi)
+trend_cizgileri.json
+trend_kullanici.json

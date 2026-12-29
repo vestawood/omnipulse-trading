@@ -7,8 +7,10 @@ import streamlit as st
 import yfinance as yf
 
 import analiz as A
+import trend_kullanici
 
 ISTANBUL = ZoneInfo("Europe/Istanbul")
+trend_kullanici.kur()
 
 
 def _ist(ts):
@@ -87,7 +89,8 @@ def grafik_hazirla(df, sembol, aralik):
 
 
 def fiyat_cizgisi(html):
-    """Mum serisine kalın mavi 'Son' çizgisi ve sağ eksen etiketi ekler. Kütüphane etiketleri üst üste bindirmez."""
+    """Mum serisine ince, kesikli mavi 'Son' çizgisi ekler ve trend tarayıcı kaydını hesaba göre düzeltir."""
+    html = trend_kullanici.tarayici_duzelt(html)
     fiyat = st.session_state.get("grafik_son")
     if fiyat is None:
         return html
