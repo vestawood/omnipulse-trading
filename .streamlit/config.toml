@@ -1,0 +1,3 @@
+[runner]
+# Satır başındaki serbest ifadelerin ekrana "None" vb. basmasını engeller (Streamlit magic kapalı).
+magicEnabled = false
