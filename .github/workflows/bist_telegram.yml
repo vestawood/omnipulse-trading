@@ -2,8 +2,8 @@
 
 on:
   schedule:
-    # Pazartesi-Cuma TR 10:00 - 18:30 arasi her 30 dakikada bir (UTC 07:00 - 15:30)
-    - cron: '0,30 7-15 * * 1-5'
+    # Pazartesi-Cuma TR 10:00 - 18:55 arasi her 5 dakikada bir (UTC 07:00 - 15:55)
+    - cron: '*/5 7-15 * * 1-5'
   workflow_dispatch:
 
 jobs:

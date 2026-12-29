@@ -68,6 +68,7 @@ AYAR_YOLU = os.path.join(KLASOR, "uyari_ayar.json")
 TELEGRAM_YOLU = os.path.join(KLASOR, "telegram_ayar.json")
 DURUM_YOLU = os.path.join(KLASOR, "uyari_durum.json")
 GECMIS_YOLU = os.path.join(KLASOR, "uyari_gecmis.csv")
+GECMIS_JSON_YOLU = os.path.join(KLASOR, "uyari_gecmis.json")
 EVREN_YOLU = os.path.join(KLASOR, "evren.txt")      # isteğe bağlı: varsa taranacak evren bu dosyadır (aday taraması)
 
 ARASTIRMA_OMRU = 6 * 3600          # sn: portföy için gösterge araştırması önbelleği
@@ -466,6 +467,166 @@ def alim_plani(df, fiyat, ayar, carpan):
     hedef = orta if orta > fiyat else None
     return {"stop": stop, "hedef": hedef, "lot": lot, "risk_tl": lot * risk, "risk_pct": risk / fiyat * 100,
             "tutar": lot * fiyat}
+
+
+def gecmis_json_oku():
+    try:
+        with open(GECMIS_JSON_YOLU, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
+    except Exception as e:
+        log(f"UYARI: {os.path.basename(GECMIS_JSON_YOLU)} okunamadı ({e}); boş kullanılıyor.")
+        return {}
+
+
+def gecmis_json_yaz(veri):
+    try:
+        A._atomik_yaz(GECMIS_JSON_YOLU, json.dumps(veri, ensure_ascii=False, indent=2))
+    except Exception as e:
+        log(f"{os.path.basename(GECMIS_JSON_YOLU)} yazılamadı: {e}")
+
+
+def alert_kaydedildi_mi(kod, signal_type, bugun):
+    veri = gecmis_json_oku()
+    anahtar = f"{bugun.isoformat()}:{kod}:{signal_type}"
+    return anahtar in veri
+
+
+def alert_kaydet(kod, signal_type, bugun):
+    veri = gecmis_json_oku()
+    anahtar = f"{bugun.isoformat()}:{kod}:{signal_type}"
+    veri[anahtar] = {"kod": kod, "signal_type": signal_type, "tarih": bugun.isoformat()}
+    try:
+        from datetime import timedelta as _td
+        cutoff = (bugun - _td(days=7)).isoformat()
+        veri = {k: v for k, v in veri.items() if v.get("tarih", "") >= cutoff}
+    except Exception:
+        pass
+    gecmis_json_yaz(veri)
+
+
+def projected_rvol(df, simdi=None):
+    """Intraday time-adjusted relative volume.
+    BIST seans saatleri (10:00-18:10 TRT, 490 dakika) içinde günlük kümülatif hacmi
+    (490 / max(geçen_dakika, 15)) oranında ölçekleyip 20 günlük ortalama hacme böler.
+    18:10 sonrası gerçek daily_rvol döner.
+    """
+    simdi = simdi or simdi_tr()
+    if simdi.weekday() >= 5:
+        return A.daily_rvol(df)
+    saat_dakika = simdi.hour * 60 + simdi.minute
+    if 600 <= saat_dakika <= 1090:          # 10:00-18:10 TRT
+        elapsed = saat_dakika - 600
+        scale = 490.0 / max(elapsed, 15)
+        v = df["Volume"].astype(float)
+        if len(v) < 21:
+            return None
+        onceki_ort = v.iloc[-21:-1].mean()   # önceki 20 gün (bugün hariç)
+        if onceki_ort <= 0 or np.isnan(onceki_ort):
+            return None
+        bugun = float(v.iloc[-1])
+        return float(bugun * scale / onceki_ort)
+    return A.daily_rvol(df)
+
+
+def sinyal_3_katmani(df, kod, prvol):
+    """3-tier breakout / trend sinyal tespiti.
+    Döner: (tier_etiket, signal_dict) ya da None.
+    Tier 1: ⚡ ERKEN KIRILIM / EMA50 GEÇİŞİ
+    Tier 2: 🚀 HACİMLİ KIRILIM AL
+    Tier 3: ✅ TREND / DİP DÖNÜŞ AL
+    Overbought: ⚠️ AŞIRI ALIM / KOVALAMA (RSI>76 veya %B>1.25)
+    """
+    if df is None or len(df) < 60:
+        return None
+    c = df["Close"].astype(float)
+    h = df["High"].astype(float)
+    fiyat = float(c.iloc[-1])
+    prev_fiyat = float(c.iloc[-2])
+
+    _, _, _, pctb = A.bollinger(c)
+    cc = A.cci(df)
+    rr = A.rsi(c)
+    ema12 = A._ema(c, A.ema_n(False))
+    ema50 = A._ema(c, A.ema_n(True))
+
+    pb = float(pctb.iloc[-1])
+    cci_val = float(cc.iloc[-1])
+    rsi_val = float(rr.iloc[-1])
+    ema12_now = float(ema12.iloc[-1])
+    ema12_prev = float(ema12.iloc[-2])
+    ema50_now = float(ema50.iloc[-1])
+
+    atr_series = A.atr14_daily(df, 14)
+    atr_val = float(atr_series.iloc[-1]) if len(atr_series) > 0 and not pd.isna(atr_series.iloc[-1]) else 0.0
+    stop = fiyat - 1.5 * atr_val if atr_val > 0 else None
+    hedef = fiyat + 2.0 * (fiyat - stop) if stop else None
+
+    sig = {
+        "kod": kod, "fiyat": fiyat, "rvol": prvol,
+        "rsi": rsi_val, "cci": cci_val, "pb": pb,
+        "stop": stop, "hedef": hedef, "atr": atr_val,
+    }
+
+    if rsi_val > 76 or pb > 1.25:
+        sig["etiket"] = "⚠️ AŞIRI ALIM / KOVALAMA"
+        sig["tier"] = "OVERBOUGHT"
+        return ("OVERBOUGHT", sig)
+
+    _, orta_bb, _, _ = A.bollinger(c)
+    bb_mid = float(orta_bb.iloc[-1])
+    if (fiyat > ema50_now and prev_fiyat <= ema50_now * 1.01 and
+            ema12_now > ema12_prev and fiyat > bb_mid and
+            prvol is not None and prvol >= 1.10 and
+            45 <= rsi_val <= 70):
+        sig["etiket"] = "⚡ ERKEN KIRILIM / EMA50 GEÇİŞİ"
+        sig["tier"] = "TIER1"
+        return ("TIER1", sig)
+
+    high_20 = float(h.iloc[-20:].max())
+    if (fiyat > ema50_now and ema12_now > ema12_prev and
+            (pb >= 0.95 or fiyat >= high_20 * 0.995) and
+            prvol is not None and prvol >= 1.15 and
+            48 <= rsi_val <= 74 and cci_val > 90):
+        sig["etiket"] = "🚀 HACİMLİ KIRILIM AL"
+        sig["tier"] = "TIER2"
+        return ("TIER2", sig)
+
+    esik = A.cci_esik()
+    if ema12_now > ema50_now:
+        cci_prev = float(cc.iloc[-2])
+        if cci_prev <= -esik and cci_val > -esik:
+            sig["etiket"] = "✅ TREND / DİP DÖNÜŞ AL"
+            sig["tier"] = "TIER3"
+            return ("TIER3", sig)
+
+    return None
+
+
+def aksiyon_alarmı(tg, kod, fiyat, rvol, rsi, cci, pb, stop, hedef, etiket, tur, chat_id=None, bugun=None):
+    """Eylem gerektiren bir sinyal için temiz, eylem odaklı Telegram mesajı gönderir.
+    Aynı (gün, kod, sinyal_türü) kombinasyonu bir kez gönderilir.
+    """
+    if bugun is None:
+        bugun = simdi_tr().date()
+    if alert_kaydedildi_mi(kod, tur, bugun):
+        return False
+    rvol_txt = f"{rvol:.2f}x" if rvol is not None else "n/a"
+    stop_txt = f"{stop:.2f} TL" if stop is not None else "–"
+    hedef_txt = f"{hedef:.2f} TL" if hedef is not None else "–"
+    msg = (
+        f"{etiket}\n"
+        f"{kod} | Fiyat: {fiyat_yaz(fiyat)} TL\n"
+        f"RVOL: {rvol_txt} | RSI: {rsi:.0f} | CCI: {cci:.0f} | %B: {pb:.2f}\n"
+        f"Stop (ATR 1.5×): {stop_txt} | Hedef (2R): {hedef_txt}\n"
+        f"{GECIKME_NOTU}"
+    )
+    ok = tg.gonder(msg, chat_id=chat_id) if chat_id else tg.gonder(msg)
+    if ok:
+        alert_kaydet(kod, tur, bugun)
+        gecmis_yaz(kod, tur, tur, fiyat, f"{etiket}: {fiyat_yaz(fiyat)}")
+    return ok
 
 
 def degerlendir(ayar, tazele=False):
@@ -1240,20 +1401,88 @@ def stop_bildirimleri(d, onceki, bugun):
     return giden
 
 
+def _portfolio_action_alerts(tg, d, durum, bugun, chat_id=None):
+    """Elde tutulan pozisyonlar için SAT / STOP / İLAVE / HEDEF eylem uyarıları."""
+    gonderilen = 0
+    for e in d["elde"]:
+        kod = e["kod"]
+        q = e["q"]
+        karar = q.get("karar", "")
+        fiyat = e["fiyat"]
+        # STOP / HEDEF kontrolü: fiyat stop veya hedef seviyesine ulaştıysa
+        hd = e.get("hedef")
+        stop = q.get("stop")
+        tetik_tur = None
+        etiket = None
+        if stop is not None and fiyat <= stop:
+            tetik_tur = "STOP"
+            etiket = "🔴 STOP TETİKLEDİ"
+        elif hd is not None and fiyat >= hd:
+            tetik_tur = "HEDEF"
+            etiket = "✅ HEDEF İLE BÜYÜLDÜ"
+        elif karar in ("ILAVE", "AZALT", "KAR_AL", "CIK"):
+            tetik_tur = karar
+            etiket_map = {"ILAVE": "➕ İLAVE FIRSATI", "AZALT": "➖ AZALTIM SİNYALİ",
+                          "KAR_AL": "💰 KAR AL SİNYALİ", "CIK": "🔴 ÇIKIŞ SİNYALİ"}
+            etiket = etiket_map.get(karar, f"⚠️ {karar}")
+        if tetik_tur is None or etiket is None:
+            continue
+        # Portfolio eylemleri için prvol gerekli değil (çıkış sinyalleri)
+        rvol_val = None
+        rsi_val = q.get("rsi", 0) if isinstance(q, dict) else 0
+        cci_val = q.get("cci", 0) if isinstance(q, dict) else 0
+        pb_val = q.get("pctb", 0) if isinstance(q, dict) else 0
+        stop_val = q.get("stop") or stop
+        hedef_val = hd or e.get("hedef")
+        ok = aksiyon_alarmı(
+            tg, kod, fiyat, rvol_val, rsi_val, cci_val, pb_val,
+            stop_val, hedef_val, etiket, tetik_tur, chat_id=chat_id, bugun=bugun)
+        if ok:
+            gonderilen += 1
+            time.sleep(1.1)
+    return gonderilen
+
+
+def _breakout_alerts(tg, d, durum, bugun, chat_id=None):
+    """İzleme listenindeki hisseler için 3-tier kırılım / trend sinyal uyarıları."""
+    gonderilen = 0
+    for s in d["izlenen"]:
+        kod = s["kod"]
+        df, sebep = gunluk_veri(kod, taze=True)
+        if df is None:
+            continue
+        prvol = projected_rvol(df, simdi_tr())
+        sonuc = sinyal_3_katmani(df, kod, prvol)
+        if sonuc is None:
+            continue
+        tier, sig = sonuc
+        if tier == "OVERBOUGHT":
+            continue  # Aşırı alım uyarısı gönderilmez
+        if tier in ("TIER1", "TIER2", "TIER3"):
+            ok = aksiyon_alarmı(
+                tg, kod, sig["fiyat"], sig["rvol"], sig["rsi"], sig["cci"], sig["pb"],
+                sig["stop"], sig["hedef"], sig["etiket"], tier, chat_id=chat_id, bugun=bugun)
+            if ok:
+                gonderilen += 1
+                time.sleep(1.1)
+    return gonderilen
+
+
 def kontrol_turu(tg, ayar, durum, etiket, bayat_atla=True):
-    """Bir kontrol turu. Bildirimleri gönderir ve durum dosyasını günceller."""
+    """Bir kontrol turu. Sadece eylem gerektiren bildirimleri gönderir; boş/sabit mesaj gönderilmez."""
     log(f"Kontrol başladı ({etiket}).")
     d = degerlendir(ayar, tazele=True)
     bugun = simdi_tr().date()
     toplam = len(d["elde"]) + len(d["izlenen"]) + len(d["hatalar"])
     hepsi_hatali = bool(toplam) and len(d["hatalar"]) == toplam
+    # Veri hatalarını YALNIZCA konsola yaz, Telegram'a gönderme (silent mod)
     if toplam and len(d["hatalar"]) >= max(1, toplam / 2):
         anahtar = f"veri_hata_{bugun}_{etiket}"
         if anahtar not in durum["bildirilen_hatalar"]:
-            if tg.gonder(f"⚠️ Veri alınamadı: {len(d['hatalar'])}/{toplam} hisse için Yahoo verisi gelmedi "
-                         f"({', '.join(k for k, _ in d['hatalar'][:6])}...). İnternet bağlantısını kontrol edin."):
-                durum["bildirilen_hatalar"].append(anahtar)
-    # Bugüne ait olmayan mumlar (tatil, Yahoo gecikmesi): yeni bilgi yok, bildirim üretme
+            log(f"⚠️ Veri alınamadı: {len(d['hatalar'])}/{toplam} hisse için Yahoo verisi gelmedi "
+                f"({', '.join(k for k, _ in d['hatalar'][:6])}...).")
+            durum["bildirilen_hatalar"].append(anahtar)
+    # Bugüne ait olmayan mumları filtrele
     if bayat_atla:
         taze_elde = [e for e in d["elde"] if e["tarih"] == bugun]
         taze_izl = [s for s in d["izlenen"] if s["tarih"] == bugun]
@@ -1263,30 +1492,28 @@ def kontrol_turu(tg, ayar, durum, etiket, bayat_atla=True):
         d["elde"], d["izlenen"] = taze_elde, taze_izl
     gun_ici = etiket != "kapanış"
     gonderilen = 0
+    # Mevcut durum-değişikliği bildirimlerini (SAT, AL vb.) filtrele: sadece eylem gerektirenleri gönder
     for anahtar, kayit, metin, kod, dur, fiyat in bildirimler(d, durum["son"], bugun):
+        if dur not in ("SAT", "STOP_YUKARI", "ILAVE", "HEDEF"):
+            continue  # Rutin/değişmeyen bildirimleri atla (silent mod)
         tam = metin + ("\n\n(Gün içi kontrol: seans kapanışına kadar değişebilir.)" if gun_ici else "") + "\n" + GECIKME_NOTU
         if tg.gonder(tam):
             durum["son"][anahtar] = kayit
             gecmis_yaz(kod, "bildirim", dur, fiyat, metin)
             gonderilen += 1
-        if "--once" in sys.argv:
-
-            print("GITHUB_ACTIONS_ONCE_DONE")
-
-            break
-
-        if "--once" in sys.argv:
-
-            print("GITHUB_ACTIONS_ONCE_DONE")
-
-            os._exit(0)
-
-        time.sleep(1.1)                                   # Telegram: saniyede ~1 mesaj sınırı
+            if "--once" in sys.argv:
+                print("GITHUB_ACTIONS_ONCE_DONE")
+                break
+            time.sleep(1.1)
+    # Portfolio eylem uyarıları (STOP, HEDEF, İLAVE vb.)
+    gonderilen += _portfolio_action_alerts(tg, d, durum, bugun)
+    # 3-tier kırılım / trend sinyal uyarıları (watchlist)
+    gonderilen += _breakout_alerts(tg, d, durum, bugun)
     durum["bildirilen_hatalar"] = durum["bildirilen_hatalar"][-30:]
     json_yaz(DURUM_YOLU, durum)
-    log(f"Kontrol bitti: {gonderilen} bildirim gönderildi.")
+    log(f"Kontrol bitti: {gonderilen} eylem bildirimi gönderildi.")
 
-    # --- Strategy v3 pozisyon izleme: açık v3 pozisyonlarını kontrol et, çıkış sinyali varsa bildir ---
+    # --- Strategy v3 pozisyon izleme ---
     try:
         pf_v3, yazi_v3 = v3_pozisyon_kontrol(ayar, tg, chat_id)
         if yazi_v3:
@@ -1390,20 +1617,24 @@ def ozet_saati(ayar):
 
 
 def _rapor_gonder(tg, ayar):
-    """--once için şartlı portföy durumu raporu: toplam değer, gün içi TL/%, hisse bazında
-    güncel fiyat/değişim ve AL/SAT/İLAVE/STOP durumu. Sinyal olsun olmasın gönderilir."""
+    """--once için eylem odaklı portföy durumu raporu. Sadece eylem gerektiren
+    pozisyon (SAT/STOP/İLAVE/HEDEF) veya kırılım sinyali varsa gönderir;
+    boşsa konsola yazar, Telegram'a göndermez (silent mod)."""
     d = degerlendir(ayar, tazele=True)
-    if d is None or not d.get("elde"):
-        msg = "📊 PORTFÖY DURUM RAPORU\n\nPortföyde açık pozisyon yok."
-        if d and d.get("portfoy_hata"):
-            msg += f"\n⚠️ {d['portfoy_hata']}"
-        tg.gonder(msg)
+    if d is None:
+        log("Portföy raporu: veri yok, sessiz.")
         return
-    yazi = ozet_metni(d, ayar, simdi_tr())
-    if yazi:
-        tg.gonder("📊 PORTFÖY DURUM RAPORU\n\n" + yazi)
-    else:
-        tg.gonder("📊 PORTFÖY DURUM RAPORU\n\nÖzet hazırlanamadı (veri eksik).")
+    # Sadece eylem gerektiren pozisyonları gönder
+    eylem_elde = [e for e in d.get("elde", []) if e.get("durum") in ("SAT", "STOP_YUKARI", "ILAVE", "HEDEF",
+                                                                      "CIK", "KAR_AL", "AZALT")]
+    if not eylem_elde:
+        log("Portföy raporu: eylem gerektiren pozisyon yok, sessiz.")
+        return
+    satir = ["📊 PORTFÖY EYLEM RAPORU\n"]
+    for e in sorted(eylem_elde, key=lambda x: KARAR_SIRA.get(x["durum"], 9)):
+        satir.append("\n" + elde_detay(e))
+    msg = "\n".join(satir) + "\n" + GECIKME_NOTU
+    tg.gonder(msg)
 
 
 def zamanlanmis_ozet(tg, ayar, durum):

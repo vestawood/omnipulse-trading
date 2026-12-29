@@ -247,6 +247,107 @@ def rsi14(kapanis: pd.Series) -> pd.Series:
     return A.rsi(kapanis)
 
 
+def projected_rvol(df, simdi=None):
+    """Intraday time-adjusted relative volume.
+    BIST seans saatleri (10:00-18:10 TRT, 490 dakika) içinde günlük kümülatif hacmi
+    (490 / max(geçen_dakika, 15)) oranında ölçekleyip 20 günlük ortalama hacme böler.
+    18:10 sonrası gerçek daily_rvol döner.
+    """
+    from datetime import datetime, timedelta, timezone as _tz
+
+    if simdi is None:
+        simdi = datetime.now(_tz(timedelta(hours=3))).replace(tzinfo=None) + timedelta(hours=3)
+    if simdi.weekday() >= 5:
+        return A.daily_rvol(df)
+    saat_dakika = simdi.hour * 60 + simdi.minute
+    if 600 <= saat_dakika <= 1090:          # 10:00-18:10 TRT
+        elapsed = saat_dakika - 600
+        scale = 490.0 / max(elapsed, 15)
+        v = df["Volume"].astype(float)
+        if len(v) < 21:
+            return None
+        onceki_ort = v.iloc[-21:-1].mean()
+        if onceki_ort <= 0 or np.isnan(onceki_ort):
+            return None
+        bugun = float(v.iloc[-1])
+        return float(bugun * scale / onceki_ort)
+    return A.daily_rvol(df)
+
+
+def sinyal_3_katmani(df, kod, prvol):
+    """3-tier breakout / trend sinyal tespiti (app.py versiyonu).
+    Döner: (tier_etiket, signal_dict) ya da None.
+    Tier 1: ⚡ ERKEN KIRILIM / EMA50 GEÇİŞİ
+    Tier 2: 🚀 HACİMLİ KIRILIM AL
+    Tier 3: ✅ TREND / DİP DÖNÜŞ AL
+    Overbought: ⚠️ AŞIRI ALIM / KOVALAMA (RSI>76 veya %B>1.25)
+    """
+    if df is None or len(df) < 60:
+        return None
+    c = df["Close"].astype(float)
+    h = df["High"].astype(float)
+    fiyat = float(c.iloc[-1])
+    prev_fiyat = float(c.iloc[-2])
+
+    _, _, _, pctb = A.bollinger(c)
+    cc = A.cci(df)
+    rr = A.rsi(c)
+    ema12 = A._ema(c, A.ema_n(False))
+    ema50 = A._ema(c, A.ema_n(True))
+
+    pb = float(pctb.iloc[-1])
+    cci_val = float(cc.iloc[-1])
+    rsi_val = float(rr.iloc[-1])
+    ema12_now = float(ema12.iloc[-1])
+    ema12_prev = float(ema12.iloc[-2])
+    ema50_now = float(ema50.iloc[-1])
+
+    atr_series = A.atr14_daily(df, 14)
+    atr_val = float(atr_series.iloc[-1]) if len(atr_series) > 0 and not pd.isna(atr_series.iloc[-1]) else 0.0
+    stop = fiyat - 1.5 * atr_val if atr_val > 0 else None
+    hedef = fiyat + 2.0 * (fiyat - stop) if stop else None
+
+    sig = {
+        "kod": kod, "fiyat": fiyat, "rvol": prvol,
+        "rsi": rsi_val, "cci": cci_val, "pb": pb,
+        "stop": stop, "hedef": hedef, "atr": atr_val,
+    }
+
+    if rsi_val > 76 or pb > 1.25:
+        sig["etiket"] = "⚠️ AŞIRI ALIM / KOVALAMA"
+        sig["tier"] = "OVERBOUGHT"
+        return ("OVERBOUGHT", sig)
+
+    _, orta_bb, _, _ = A.bollinger(c)
+    bb_mid = float(orta_bb.iloc[-1])
+    if (fiyat > ema50_now and prev_fiyat <= ema50_now * 1.01 and
+            ema12_now > ema12_prev and fiyat > bb_mid and
+            prvol is not None and prvol >= 1.10 and
+            45 <= rsi_val <= 70):
+        sig["etiket"] = "⚡ ERKEN KIRILIM / EMA50 GEÇİŞİ"
+        sig["tier"] = "TIER1"
+        return ("TIER1", sig)
+
+    high_20 = float(h.iloc[-20:].max())
+    if (fiyat > ema50_now and ema12_now > ema12_prev and
+            (pb >= 0.95 or fiyat >= high_20 * 0.995) and
+            prvol is not None and prvol >= 1.15 and
+            48 <= rsi_val <= 74 and cci_val > 90):
+        sig["etiket"] = "🚀 HACİMLİ KIRILIM AL"
+        sig["tier"] = "TIER2"
+        return ("TIER2", sig)
+
+    esik = A.cci_esik()
+    if ema12_now > ema50_now:
+        cci_prev = float(cc.iloc[-2])
+        if cci_prev <= -esik and cci_val > -esik:
+            sig["etiket"] = "✅ TREND / DİP DÖNÜŞ AL"
+            sig["tier"] = "TIER3"
+            return ("TIER3", sig)
+
+    return None
+
+
 @st.cache_data(ttl=21600, show_spinner=False)
 def veri_uzun(sembol: str, isy: bool = True):
     """Alınabilen en eski günlük veri. Önce İş Yatırım (isy=True), olmazsa Yahoo 'max'. Döner: (df, kaynak_metni, isy_hata)."""
