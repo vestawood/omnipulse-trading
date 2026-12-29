@@ -1639,7 +1639,7 @@ with tab_portfoy:
                               "Değer (TL)": round(deger, 2), "K/Z (TL)": round(kz_tl, 2),
                              "K/Z (%)": round(kz_tl / v_["maliyet"] * 100, 1),
                              "Ağırlık (%)": round(deger / kasa * 100, 1),
-                             "Günlük stop": q["stop"] if q else None, "Uyarı": q["etiket"] if q else "veri yok",
+                             "Günlük stop": q["stop"] if q else None, "Uyarı": q["etiket"] if q and q.get("etiket") else "veri yok",
                  "Veri saati": ("Manuel" if A.sayi_oku(st.session_state.get(f"pf_elle_{k_}", "")) is not None
                                 else (st.session_state.get(f"pf_canli_saat_{k_}") or "-")
                                 if st.session_state.get(f"pf_canli_fiyat_{k_}") is not None
