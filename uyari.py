@@ -351,26 +351,48 @@ def _supabase_portfoy():
     key = (os.getenv("SUPABASE_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_ANON_KEY", "")).strip()
     if not url or not key:
         return None, "Supabase ortam değişkenleri tanımlı değil"
-    try:
-        if key.startswith("sb_secret_") or key.startswith("sb_publishable_"):
-            headers = {"apikey": key, "Accept": "application/json"}
-        else:
-            # eyJ (JWT) ve diğer anahtar formatları: apikey + Authorization: Bearer
-            headers = {"apikey": key, "Authorization": "Bearer " + key, "Accept": "application/json"}
-        req_url = url.rstrip("/") + "/rest/v1/user_portfolios?select=user_id,portfoy_data"
-        req = urllib.request.Request(req_url, headers=headers, method="GET")
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        rows = data or []
-        for row in rows:
-            pf = row.get("portfoy_data")
-            if isinstance(pf, dict) and (pf.get("islemler") or pf.get("pozisyonlar")):
-                return pf, ""
-        if rows:
-            return None, "user_portfolios'ta portfoy_data yok"
-        return None, "user_portfolios'ta satır yok"
-    except Exception as e:
-        return None, str(e)[:140]
+
+    is_jwt = key.startswith("eyJ")
+
+    def _headers(with_auth):
+        h = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+            "apikey": key,
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+        if with_auth:
+            h["Authorization"] = "Bearer " + key
+        return h
+
+    req_url = url.rstrip("/") + "/rest/v1/user_portfolios?select=user_id,portfoy_data"
+    # Primary: eyJ -> with auth; sb_secret_ / sb_publishable_ -> without auth
+    # 401/403 aldığında diğer kombinasyonu deneyin (fallback).
+    attempts = [is_jwt, not is_jwt]
+    last_err = ""
+    for with_auth in attempts:
+        try:
+            headers = _headers(with_auth)
+            req = urllib.request.Request(req_url, headers=headers, method="GET")
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            rows = data or []
+            for row in rows:
+                pf = row.get("portfoy_data")
+                if isinstance(pf, dict) and (pf.get("islemler") or pf.get("pozisyonlar")):
+                    return pf, ""
+            if rows:
+                return None, "user_portfolios'ta portfoy_data yok"
+            return None, "user_portfolios'ta satır yok"
+        except urllib.error.HTTPError as e:
+            last_err = f"HTTP {e.code}"
+            if e.code not in (401, 403):
+                return None, f"Supabase HTTP hatası: {e.code} {e.reason}"
+            # 401/403: diğer header kombinasyonuyla tekrar dene
+            continue
+        except Exception as e:
+            return None, str(e)[:140]
+    return None, "Supabase kimlik doğrulama hatası (" + last_err + ")"
 
 
 def acik_pozisyonlar():
