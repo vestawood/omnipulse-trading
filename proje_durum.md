@@ -9,4 +9,5 @@
 - `python uyari.py` doğrudan çalıştırılırsa seans kilidi devreye girmez.
 - Açık konu: 18:30 aday taraması ve 18:45 portföy özeti seans dışında kaldığı için gönderilmez. Resmi tatiller kontrol edilmiyor.
 - Grafik: güncel gün mumu, `Son / Kapanış` başlığı ve mavi `Son` çizgisi `grafik_guncel.py` içinde.
-- **BEKLİYOR:** `Grafik_Guncelle.bat` bir kez çalıştırılmalı (`app.py`’ye 4 satır ekleyip push eder). Çalıştırılana kadar grafik değişmez.
+- `Grafik_Guncelle.bat` çalıştırıldı; `app.py` grafik modülüne bağlı.
+- `Son` çizgisi ince ve kesikli (`lineWidth: 1`, `lineStyle: 2`, `#2563eb`), commit `ddf718d`. Ekranda hâlâ kalın görünüyorsa Streamlit Cloud’dan "Reboot app" yapılmalı (eski modül bellekte kalmış olabilir).
