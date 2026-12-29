@@ -92,6 +92,6 @@ def fiyat_cizgisi(html):
     if fiyat is None:
         return html
     ek = ("cs.setData(D.candles);\ncs.applyOptions({lastValueVisible:false});\n"
-          f"cs.createPriceLine({{price:{json.dumps(fiyat)},color:'#2563eb',lineWidth:3,lineStyle:0,"
+          f"cs.createPriceLine({{price:{json.dumps(fiyat)},color:'#2563eb',lineWidth:1,lineStyle:2,"
           "axisLabelVisible:true,title:'Son'});")
     return html.replace("cs.setData(D.candles);", ek, 1)
