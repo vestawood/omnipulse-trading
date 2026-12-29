@@ -1562,7 +1562,7 @@ with tab_portfoy:
                     kolonlar = st.columns(min(4, len(acik)))
                     for n_, k_ in enumerate(acik):
                         _ = kolonlar[n_ % len(kolonlar)].text_input(k_, key=f"pf_elle_{k_}")
-                    st.form_submit_button("Uygula")
+                    _ = st.form_submit_button("Uygula")
                 st.caption("Elle girilen fiyat, siz silene kadar bu oturumda geçerli kalır; eskimiş fiyatı temizlemeyi unutmayın.")
             for k_ in acik:
                 v_ = A.sayi_oku(st.session_state.get(f"pf_elle_{k_}", ""))
