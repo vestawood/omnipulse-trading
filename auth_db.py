@@ -96,7 +96,7 @@ def require_auth() -> dict | None:
             try:
                 auth_res = sb.auth.sign_in_with_password({"email": email.strip(), "password": password})
                 user = auth_res.user
-                prof = _ensure_profile(sb, user.id, user.email or email.strip())
+                prof = _ensure_profile(sb, user.id, user.email or email.strip(), (user.user_metadata or {}).get("full_name", ""))
                 if not prof.get("is_active", True):
                     st.error("Hesabınız pasif durumdadır. Yönetici ile iletişime geçin.")
                     st.stop()
@@ -125,11 +125,20 @@ def require_auth() -> dict | None:
                         "password": new_pass,
                         "options": {"data": {"full_name": full_name.strip()}},
                     })
-                    if s_res.user:
-                        prof = _ensure_profile(sb, s_res.user.id, new_email.strip(), full_name.strip())
+                    # Güvenlik: yalnızca Supabase'in gerçek oturum verdiği kayıt giriş sayılır (formdaki e-postaya güvenilmez)
+                    if s_res.user and s_res.session:
+                        sb.postgrest.auth(s_res.session.access_token)
+                        prof = _ensure_profile(sb, s_res.user.id, s_res.user.email, full_name.strip())
+                        if not prof.get("is_active", True):
+                            st.error("Hesabınız pasif durumdadır. Yönetici ile iletişime geçin.")
+                            st.stop()
                         st.session_state["auth_user"] = prof
+                        st.session_state["sb_access_token"] = s_res.session.access_token
                         st.success("Kayıt tamamlandı! Yönlendiriliyorsunuz...")
                         st.rerun()
+                    else:
+                        st.info("Kayıt isteği alındı. E-posta adresinize gelen onay bağlantısını açtıktan sonra "
+                                "**Giriş Yap** sekmesinden giriş yapın.")
                 except Exception as e:
                     st.error(f"Kayıt hatası: {e}")
 

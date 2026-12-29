@@ -14,4 +14,4 @@
 - Trend çizgileri hesaba özel: `trend_kullanici.py` (`grafik_guncel.py` yükler). Kayıt anahtarı doğrulanmış e-postadan üretilir; eski ortak çizgiler bir kez `trading@newsletter.vestawood.eu` hesabına `trend_kullanici.json` içine taşınır. Yayında etkili olması için "Reboot app" gerekir.
 - Bulutta yeni çizimler yalnızca kullanıcının tarayıcısında saklanır (cihazlar arası eşitlenmez).
 - `trend_cizgileri.json` `.gitignore`’a eklendi ama depoda hâlâ izleniyor (herkese açık).
-- İncelenecek: kayıt formunda admin e-postası yazılırsa oturum admin planı alabilir (`auth_db.require_auth`); test edilmedi.
+- Güvenlik (`auth_db.py`): kayıt formu artık Supabase oturumu dönmeden giriş saymıyor (admin e-postası yazarak admin planı alınabiliyordu). Kontrol edilmeli: Supabase’de "Confirm email" açık olsun; `user_profiles` RLS kuralları kullanıcının kendi `plan` alanını değiştirmesini engellesin.
