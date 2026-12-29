@@ -1,4 +1,4 @@
-﻿import re
+import re
 import copy
 import json
 import os
@@ -1561,7 +1561,7 @@ with tab_portfoy:
                 with st.form("pf_fiyat"):
                     kolonlar = st.columns(min(4, len(acik)))
                     for n_, k_ in enumerate(acik):
-                        kolonlar[n_ % len(kolonlar)].text_input(k_, key=f"pf_elle_{k_}")
+                        _ = kolonlar[n_ % len(kolonlar)].text_input(k_, key=f"pf_elle_{k_}")
                     st.form_submit_button("Uygula")
                 st.caption("Elle girilen fiyat, siz silene kadar bu oturumda geçerli kalır; eskimiş fiyatı temizlemeyi unutmayın.")
             for k_ in acik:
