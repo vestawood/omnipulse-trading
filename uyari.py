@@ -344,32 +344,31 @@ def risk_carpani(ayar):
 
 # ------------------------------------------------------------------ portföy ve karar
 def _supabase_portfoy():
-    """Supabase user_portfolios tablosundan admin (trading@newsletter.vestawood.eu)
-    hesabının portföyünü çeker. Env'de SUPABASE_URL/SUPABASE_KEY yoksa None döner."""
+    """Supabase user_portfolios tablosundan admin portföyünü çeker.
+    user_profiles'a bağımlı değildir; doğrudan REST üzerinden user_portfolios sorgulanır.
+    Env'de SUPABASE_URL/SUPABASE_KEY yoksa None döner."""
     url = os.environ.get("SUPABASE_URL", "").strip()
-    key = os.environ.get("SUPABASE_KEY", "").strip()
+    key = (os.getenv("SUPABASE_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_ANON_KEY", "")).strip()
     if not url or not key:
         return None, "Supabase ortam değişkenleri tanımlı değil"
     try:
-        from supabase import create_client
-        sb = create_client(url, key)
-        uid = None
-        try:
-            res = sb.table("user_profiles").select("user_id, email").eq(
-                "email", "trading@newsletter.vestawood.eu"
-            ).execute()
-            rows = res.data or []
-            if rows:
-                uid = rows[0].get("user_id")
-        except Exception:
-            uid = None
-        if not uid:
-            return None, "admin user_id bulunamadı (user_profiles)"
-        res = sb.table("user_portfolios").select("portfoy_data").eq("user_id", uid).execute()
-        rows = res.data or []
-        if rows and isinstance(rows[0].get("portfoy_data"), dict):
-            return rows[0]["portfoy_data"], ""
-        return None, "user_portfolios'ta portfoy_data yok"
+        if key.startswith("sb_secret_") or key.startswith("sb_publishable_"):
+            headers = {"apikey": key, "Accept": "application/json"}
+        else:
+            # eyJ (JWT) ve diğer anahtar formatları: apikey + Authorization: Bearer
+            headers = {"apikey": key, "Authorization": "Bearer " + key, "Accept": "application/json"}
+        req_url = url.rstrip("/") + "/rest/v1/user_portfolios?select=user_id,portfoy_data"
+        req = urllib.request.Request(req_url, headers=headers, method="GET")
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        rows = data or []
+        for row in rows:
+            pf = row.get("portfoy_data")
+            if isinstance(pf, dict) and (pf.get("islemler") or pf.get("pozisyonlar")):
+                return pf, ""
+        if rows:
+            return None, "user_portfolios'ta portfoy_data yok"
+        return None, "user_portfolios'ta satır yok"
     except Exception as e:
         return None, str(e)[:140]
 
@@ -1638,10 +1637,11 @@ def calis(tg):
             durum["update_id"] = eski[-1]["update_id"] + 1
             log(f"{len(eski)} eski mesaj yok sayıldı.")
             json_yaz(DURUM_YOLU, durum)
-    tg.gonder(f"🤖 Uyarı programı başladı ({simdi_tr():%d.%m %H:%M}). {len(liste)} hisse izleniyor."
-              + (f" Aday taraması hafta içi her gün {asaat[0]:02d}:{asaat[1]:02d}'te kendiliğinden gelir." if asaat else "")
-              + (f" Portföy özeti {osaat[0]:02d}:{osaat[1]:02d}'te." if osaat else "")
-              + " Komutlar için /yardim yazın.")
+    if "--once" not in sys.argv:
+        tg.gonder(f"🤖 Uyarı programı başladı ({simdi_tr():%d.%m %H:%M}). {len(liste)} hisse izleniyor."
+                  + (f" Aday taraması hafta içi her gün {asaat[0]:02d}:{asaat[1]:02d}'te kendiliğinden gelir." if asaat else "")
+                  + (f" Portföy özeti {osaat[0]:02d}:{osaat[1]:02d}'te." if osaat else "")
+                  + " Komutlar için /yardim yazın.")
     while True:
         _run_once = ('--once' in sys.argv)
         ayar, _ = A.ayar_yukle(AYAR_YOLU)                 # uygulamadan değişen kasa/risk ayarları anında alınır
